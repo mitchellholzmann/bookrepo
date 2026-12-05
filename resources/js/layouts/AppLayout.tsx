@@ -6,8 +6,10 @@ const links = [
     { href: '/about', label: 'About' },
 ];
 
+const guestLinks = [{ href: '/login', label: 'Log in' }];
+
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { name, status } = usePage().props;
+    const { name, auth, status } = usePage().props;
     const { url } = usePage();
 
     return (
@@ -17,8 +19,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Link href="/" className="font-semibold tracking-tight">
                         {name}
                     </Link>
-                    <div className="flex gap-6 text-sm">
-                        {links.map((link) => (
+                    <div className="flex items-center gap-6 text-sm">
+                        {[...links, ...(auth.user ? [] : guestLinks)].map((link) => (
                             <Link
                                 key={link.href}
                                 href={link.href}
@@ -31,6 +33,19 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                 {link.label}
                             </Link>
                         ))}
+                        {auth.user && (
+                            <>
+                                <span className="font-medium">{auth.user.name}</span>
+                                <Link
+                                    href="/logout"
+                                    method="post"
+                                    as="button"
+                                    className="cursor-pointer text-zinc-500 hover:text-zinc-900"
+                                >
+                                    Log out
+                                </Link>
+                            </>
+                        )}
                     </div>
                 </nav>
             </header>
