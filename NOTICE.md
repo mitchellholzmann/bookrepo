@@ -1,3 +1,18 @@
+# Notices
+
+Copyright (C) 2026 Mitchell Holzmann
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License in [LICENSE](LICENSE) for more details.
+
+## Third-party code
+
+### Laravel for Rust application skeleton
+
+This project was started from the Laravel for Rust application skeleton. The parts that originate from it are used under the MIT License:
+
+```
 The MIT License (MIT)
 
 Copyright (c) Laravel Holdings Inc.
@@ -19,4 +34,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
+```
