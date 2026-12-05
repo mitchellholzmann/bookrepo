@@ -1,9 +1,11 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::model::Model;
 use laravel::{Application, inertia, model};
+use spatie_medialibrary::MediaLibrary;
 
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::models::User;
+use crate::models::{User, Writer};
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -14,6 +16,20 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(spatie_honeypot::service_provider());
             providers.add(spatie_permission::service_provider::<User, spatie_permission::Role>());
             providers.add(spatie_sluggable::service_provider());
+            providers.add(spatie_medialibrary::service_provider());
+        })
+        .with_config(|config, _| {
+            // Files of replaced and removed media are cleaned up by a queued
+            // job. Keeping it on the default queue lets one worker do all work.
+            config.section_mut::<spatie_medialibrary::Config>().queue_name = "default".into();
+        })
+        .with_services(|app| {
+            app.singleton(async |app| {
+                let mut library = MediaLibrary::from_config(app.config());
+                library.register_collection(Writer::META.morph, Writer::avatars());
+
+                Ok(library)
+            });
         })
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))

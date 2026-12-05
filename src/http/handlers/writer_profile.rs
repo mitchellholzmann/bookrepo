@@ -6,6 +6,8 @@ use serde_json::json;
 
 use crate::models::{User, Writer};
 
+pub mod avatar;
+
 #[laravel::input(fills = Writer)]
 #[validate(authenticated)]
 pub struct EditWriterProfile {
@@ -27,6 +29,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 "pen_name": writer.pen_name,
                 "slug": writer.slug,
                 "bio": writer.bio,
+                "avatar_url": writer.avatar_url().await?,
             }),
         },
     ))

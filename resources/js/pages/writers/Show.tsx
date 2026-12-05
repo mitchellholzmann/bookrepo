@@ -1,16 +1,21 @@
+import Avatar from '../../components/Avatar';
 import AppLayout from '../../layouts/AppLayout';
 
 interface Props {
     writer: {
         pen_name: string;
         bio: string | null;
+        avatar_url: string | null;
     };
 }
 
 export default function Show({ writer }: Props) {
     return (
         <AppLayout>
-            <h1 className="text-3xl font-semibold tracking-tight">{writer.pen_name}</h1>
+            <div className="flex items-center gap-6">
+                <Avatar url={writer.avatar_url} name={writer.pen_name} />
+                <h1 className="text-3xl font-semibold tracking-tight">{writer.pen_name}</h1>
+            </div>
             {writer.bio ? (
                 <p className="whitespace-pre-line text-zinc-700">{writer.bio}</p>
             ) : (

@@ -1,6 +1,7 @@
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
-use spatie_sluggable::{SlugOptions, slug_hooks};
+use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
+use spatie_sluggable::SlugOptions;
 
 use crate::models::User;
 
@@ -19,6 +20,9 @@ pub struct Writer {
 }
 
 impl Writer {
+    pub const AVATARS: &str = "avatar";
+    const SQUARE_AVATAR: &str = "square";
+
     // The slug is part of the address of the writer's page, so it stays the
     // same when the pen name changes.
     fn slug_options() -> SlugOptions<Self> {
@@ -26,9 +30,48 @@ impl Writer {
             .generate_slugs_from(Self::pen_name)
             .do_not_generate_slugs_on_update()
     }
+
+    pub fn avatars() -> Collection {
+        Collection::new(Self::AVATARS)
+            .single_file()
+            .accepts_mime_types(["image/jpeg", "image/png"])
+            .conversion(
+                Conversion::new(Self::SQUARE_AVATAR)
+                    .fit(Fit::Crop, 400, 400)
+                    .non_queued()
+                    .non_optimized(),
+            )
+    }
+
+    pub fn media_owner(&self) -> laravel::Result<ModelRef> {
+        Ok(ModelRef::from_model(self)?)
+    }
+
+    pub async fn avatar_url(&self) -> laravel::Result<Option<String>> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let url = library
+            .get_first_media_url(&self.media_owner()?, Self::AVATARS, Self::SQUARE_AVATAR)
+            .await?;
+
+        Ok(Some(url).filter(|url| !url.is_empty()))
+    }
 }
 
-slug_hooks!(Writer, Writer::slug_options());
+impl Hooks for Writer {
+    async fn creating(writer: &mut Draft<Self>) -> laravel::Result<()> {
+        Self::slug_options().on_create(writer).await
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        Self::slug_options().on_update(self, changes).await
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+
+        Ok(library.delete_owner(&self.media_owner()?, false).await?)
+    }
+}
 
 #[factory(Writer)]
 pub struct WriterFactory;
