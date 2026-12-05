@@ -10,7 +10,7 @@ This guide covers a first installation and upgrading an existing one.
 - [Node.js](https://nodejs.org) 22.18, 24.11 or newer, with npm
 - MySQL 9 (Bookrepo is developed and tested against MySQL 9.4)
 - Git
-- A [Resend](https://resend.com) account to send email. You can start without one: emails are then written to the log instead of being sent.
+- A way to send email: a mail server you can reach over SMTP, or a [Resend](https://resend.com) account. You can start without either: emails are then written to the log instead of being sent.
 
 ## 1. Get the source
 
@@ -55,14 +55,50 @@ Keep `.env` private. It holds secrets and is not part of the repository.
 
 ### Email
 
-Bookrepo emails people a link to verify their email address and to reset a forgotten password. Emails are sent through Resend:
+Bookrepo emails people a link to verify their email address and to reset a forgotten password. `MAIL_MAILER` decides how those emails are sent.
+
+While it is `log`, nothing is sent and each email is written to the log instead.
+
+To send through a mail server, use `smtp` with the details your mail provider gives you:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-username
+MAIL_PASSWORD=your-password
+MAIL_ENCRYPTION=starttls
+```
+
+`MAIL_ENCRYPTION` says how the connection is protected:
+
+| Value | Meaning | Port when `MAIL_PORT` is empty |
+| --- | --- | --- |
+| `starttls` | The connection starts in plain text and switches to TLS before anything is sent. Most providers expect this | 587 |
+| `tls` | The connection uses TLS from the start | 465 |
+| `none` | No protection at all | 25 |
+
+Only use `none` for a mail server on the same machine, because the password and every email travel unprotected. Leave `MAIL_USERNAME` and `MAIL_PASSWORD` empty when the server asks for no login.
+
+To send through Resend instead:
 
 ```ini
 MAIL_MAILER=resend
 RESEND_API_KEY=your-key
 ```
 
-While `MAIL_MAILER` is `log`, nothing is sent and each email is written to the log instead.
+#### Trying out emails without sending them
+
+A mail catcher such as [Mailpit](https://mailpit.axllent.org) accepts every email and shows it in your browser instead of delivering it. That is useful while you are setting up or developing. With Mailpit running on the same machine:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=127.0.0.1
+MAIL_PORT=1025
+MAIL_ENCRYPTION=none
+```
+
+The emails then appear at `http://localhost:8025`.
 
 ### Behind a reverse proxy
 
