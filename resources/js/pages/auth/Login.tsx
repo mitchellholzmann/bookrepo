@@ -31,7 +31,15 @@ export default function Login() {
                             <input type="checkbox" name="remember" value="true" className="size-4 accent-zinc-900" />
                             Keep me logged in
                         </label>
-                        <SubmitButton processing={processing}>Log in</SubmitButton>
+                        <div className="flex items-center gap-4">
+                            <SubmitButton processing={processing}>Log in</SubmitButton>
+                            <Link
+                                href="/forgot-password"
+                                className="text-sm text-zinc-600 underline underline-offset-4"
+                            >
+                                Forgot your password?
+                            </Link>
+                        </div>
                     </>
                 )}
             </Form>
