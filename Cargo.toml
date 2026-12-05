@@ -12,6 +12,13 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs"] }
+lettre = { version = "0.11.25", default-features = false, features = [
+    "hostname",
+    "smtp-transport",
+    "tokio1-rustls",
+    "ring",
+    "webpki-roots",
+] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -3,8 +3,10 @@ use laravel::model::Model;
 use laravel::{Application, inertia, model};
 use spatie_medialibrary::MediaLibrary;
 
+use crate::config::mail::Smtp;
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::mail::smtp::SmtpTransport;
 use crate::models::{User, Writer};
 use crate::routes;
 
@@ -29,6 +31,10 @@ pub fn configure() -> ApplicationBuilder {
                 library.register_collection(Writer::META.morph, Writer::avatars());
 
                 Ok(library)
+            });
+
+            app.mail().extend("smtp", async |app, _| {
+                SmtpTransport::new(app.config().section::<Smtp>())
             });
         })
         .with_migrations(migrations())
