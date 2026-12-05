@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::home;
 use crate::models::User;
 
 #[laravel::input]
@@ -45,11 +45,11 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     rate_limit::clear(&key).await?;
 
-    Ok(Redirect::intended(welcome::show, ()))
+    Ok(Redirect::intended(home::show, ()))
 }
 
 pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
     auth.logout().await?;
 
-    Ok(redirect!(welcome::show))
+    Ok(redirect!(home::show))
 }

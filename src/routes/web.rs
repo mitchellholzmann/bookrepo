@@ -5,14 +5,14 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, new_passwords, password_reset_links, registrations, sessions, welcome, writer_profile,
+    about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, writer_profile,
     writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", home::show);
     route.get("/about", about::show);
     route.get("/writers/{writer:slug}", writers::show);
 

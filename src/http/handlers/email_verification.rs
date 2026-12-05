@@ -4,13 +4,13 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::url::InvalidSignature;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::home;
 use crate::models::User;
 
 #[laravel::auth::page(verification_notice)]
 pub async fn show(user: Authenticated<User>) -> Response {
     if user.has_verified_email() {
-        return Redirect::intended(welcome::show, ()).into_response();
+        return Redirect::intended(home::show, ()).into_response();
     }
 
     head::merge(Head::new().title("Verify your email address"));
@@ -20,7 +20,7 @@ pub async fn show(user: Authenticated<User>) -> Response {
 
 pub async fn store(user: Authenticated<User>, verification: EmailVerification<User>) -> laravel::Result<Redirect> {
     if user.has_verified_email() {
-        return Ok(Redirect::intended(welcome::show, ()));
+        return Ok(Redirect::intended(home::show, ()));
     }
 
     verification.send_link(&user).await?;
@@ -41,5 +41,5 @@ pub async fn update(verification: EmailVerification<User>) -> laravel::Result<Re
         return Err(error);
     }
 
-    Ok(Redirect::intended(welcome::show, ()).with("status", "Your email address is verified."))
+    Ok(Redirect::intended(home::show, ()).with("status", "Your email address is verified."))
 }
