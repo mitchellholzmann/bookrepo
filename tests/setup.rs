@@ -1,4 +1,4 @@
-use app::models::{Role, User};
+use app::models::{Role, User, Writer};
 use laravel::auth::MustVerifyEmail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -15,6 +15,7 @@ async fn setup_creates_one_account_that_is_admin_and_writer(app: Application) ->
         .expects_question("Email address of the admin", "Taylor@Example.com")
         .expects_password("Password for the admin", "correct horse battery")
         .expects_confirmation("Is the admin also the writer?", true)
+        .expects_question("Pen name of the writer", "T. Otwell")
         .await
         .assert_successful();
 
@@ -22,6 +23,7 @@ async fn setup_creates_one_account_that_is_admin_and_writer(app: Application) ->
 
     assert!(admin.has_verified_email());
     assert!(admin.has_all_roles([Role::Admin, Role::Writer]).await?);
+    assert_eq!(admin.writer().first_or_fail().await?.pen_name, "T. Otwell");
 
     app.post("/login")
         .form([("email", "taylor@example.com"), ("password", "correct horse battery")])
@@ -41,14 +43,16 @@ async fn setup_can_create_a_separate_writer(app: Application) -> laravel::Result
         .expects_question("Name of the writer", "Abigail Otwell")
         .expects_question("Email address of the writer", "abigail@example.com")
         .expects_password("Password for the writer", "another long password")
+        .expects_question("Pen name of the writer", "Abigail Otwell")
         .await
         .assert_successful();
 
-    assert_eq!(account("taylor@example.com").await?.get_role_names().await?, ["admin"]);
-    assert_eq!(
-        account("abigail@example.com").await?.get_role_names().await?,
-        ["writer"]
-    );
+    let admin = account("taylor@example.com").await?;
+    let writer = account("abigail@example.com").await?;
+
+    assert_eq!(admin.get_role_names().await?, ["admin"]);
+    assert_eq!(writer.get_role_names().await?, ["writer"]);
+    assert_eq!(Writer::query().first_or_fail().await?.user_id, writer.id);
 
     Ok(())
 }
@@ -80,6 +84,7 @@ async fn setup_refuses_an_email_address_that_is_taken(app: Application) -> larav
         .expects_question("Email address of the admin", "taylor@example.com")
         .expects_password("Password for the admin", "correct horse battery")
         .expects_confirmation("Is the admin also the writer?", true)
+        .expects_question("Pen name of the writer", "Taylor Otwell")
         .await
         .assert_failed()
         .assert_error_output_contains("already exists");
@@ -99,6 +104,7 @@ async fn setup_creates_nothing_when_the_writer_cannot_be_created(app: Applicatio
         .expects_question("Name of the writer", "Abigail Otwell")
         .expects_question("Email address of the writer", "Taylor@example.com")
         .expects_password("Password for the writer", "another long password")
+        .expects_question("Pen name of the writer", "Abigail Otwell")
         .await
         .assert_failed()
         .assert_error_output_contains("different email addresses");

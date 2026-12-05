@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::model::create;
 use spatie_permission::{HasRoles, PermissionRegistrar, Scope};
 
-use crate::models::{Role, User};
+use crate::models::{Role, User, Writer};
 
 struct NewAccount {
     name: String,
@@ -12,7 +12,7 @@ struct NewAccount {
     password: String,
 }
 
-/// Create the first admin and writer accounts.
+/// Create the first admin and writer.
 #[command("setup")]
 async fn setup(console: &mut Console, registrar: Inject<PermissionRegistrar>) -> laravel::Result<u8> {
     let scope = Scope {
@@ -35,6 +35,11 @@ async fn setup(console: &mut Console, registrar: Inject<PermissionRegistrar>) ->
     } else {
         Some(ask_for_account(console, "writer").await?)
     };
+    let pen_name = console
+        .ask("Pen name of the writer")
+        .default(&writer.as_ref().unwrap_or(&admin).name)
+        .required(true)
+        .await?;
 
     for account in [Some(&admin), writer.as_ref()].into_iter().flatten() {
         if User::query().filter(User::email.eq(&account.email)).exists().await? {
@@ -61,7 +66,14 @@ async fn setup(console: &mut Console, registrar: Inject<PermissionRegistrar>) ->
             Some(writer) => create_account(writer).await?,
             None => admin,
         };
-        writer.assign_role(Role::Writer).await
+        writer.assign_role(Role::Writer).await?;
+        create!(Writer {
+            user: &writer,
+            pen_name: &pen_name,
+        })
+        .await?;
+
+        Ok(())
     })
     .await?;
 

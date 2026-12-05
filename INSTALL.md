@@ -92,6 +92,8 @@ Do not skip this step. Without the tables every page shows an error.
 
 The command asks for the name, email address and password of the admin. The admin is also made the writer, unless you answer that the writer is someone else, in which case it asks for that person's details too.
 
+Last, it asks for the writer's pen name. That is the name readers see. The writer can change it later, together with the rest of their profile.
+
 Everyone else creates their own account on the site's sign-up page.
 
 ## 6. Run
