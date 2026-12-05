@@ -29,6 +29,10 @@ In order to ensure that the Laravel community is welcoming to all, please review
 
 Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
 
+## Installing
+
+See [INSTALL.md](INSTALL.md) for how to build, configure and run your own installation.
+
 ## License
 
 Copyright (C) 2026 Mitchell Holzmann
