@@ -763,6 +763,7 @@ dependencies = [
  "mimalloc",
  "serde",
  "serde_json",
+ "spatie-laravel-honeypot",
  "thiserror",
  "tokio",
  "tracing",
@@ -1601,6 +1602,12 @@ checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
 ]
+
+[[package]]
+name = "html-escape"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9356095b4b41197bba32173600e1582792cda618f65d12f68e2e77d273413c5"
 
 [[package]]
 name = "http"
@@ -3759,6 +3766,31 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spatie-laravel-honeypot"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03dcf933b3fae9ac6f4a36469c4382bba9810cd6c643ec956c671d4540459a8e"
+dependencies = [
+ "html-escape",
+ "laravel-rust",
+ "minijinja",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "spatie-laravel-package-tools",
+ "thiserror",
+]
+
+[[package]]
+name = "spatie-laravel-package-tools"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8231c1b027284747599cc0cf4c385a77ed9f6a16be1e76a8200bbc3cd19bdc00"
+dependencies = [
+ "laravel-rust",
 ]
 
 [[package]]

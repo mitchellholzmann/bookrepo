@@ -4,6 +4,7 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
+use spatie_honeypot::Honeypot;
 
 use crate::http::handlers::welcome;
 use crate::models::User;
@@ -20,10 +21,13 @@ pub struct SignUp {
     password: Password,
 }
 
-pub async fn create() -> Page {
+pub async fn create(honeypot: Inject<Honeypot>) -> laravel::Result<Page> {
     head::merge(Head::new().title("Sign up"));
 
-    inertia::render("auth/SignUp", props! {})
+    Ok(inertia::render(
+        "auth/SignUp",
+        props! { honeypot => honeypot.fields()? },
+    ))
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<SignUp>) -> laravel::Result<Redirect> {
