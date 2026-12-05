@@ -1,18 +1,39 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
+import Avatar from '../components/Avatar';
 import AppLayout from '../layouts/AppLayout';
 
-export default function Home() {
+interface Props {
+    writer: {
+        pen_name: string;
+        slug: string;
+        bio: string | null;
+        avatar_url: string | null;
+    } | null;
+}
+
+export default function Home({ writer }: Props) {
+    const { name } = usePage().props;
+
+    if (!writer) {
+        return (
+            <AppLayout>
+                <h1 className="text-3xl font-semibold tracking-tight">{name}</h1>
+                <p className="text-zinc-600">Nothing has been published here yet.</p>
+            </AppLayout>
+        );
+    }
+
     return (
         <AppLayout>
-            <h1 className="text-3xl font-semibold tracking-tight">Welcome</h1>
-            <p className="text-zinc-600">
-                This page is rendered by a Rust handler with <code className="text-sm">inertia::render</code> and
-                displayed by a React component in <code className="text-sm">resources/js/pages/Home.tsx</code>.
-            </p>
+            <div className="flex items-center gap-6">
+                <Avatar url={writer.avatar_url} name={writer.pen_name} />
+                <h1 className="text-3xl font-semibold tracking-tight">{writer.pen_name}</h1>
+            </div>
+            {writer.bio && <p className="whitespace-pre-line text-zinc-700">{writer.bio}</p>}
             <p>
-                <Link href="/about" className="text-sm font-medium underline underline-offset-4">
-                    Go to the About page →
+                <Link href={`/writers/${writer.slug}`} className="text-sm font-medium underline underline-offset-4">
+                    More about {writer.pen_name}
                 </Link>
             </p>
         </AppLayout>
