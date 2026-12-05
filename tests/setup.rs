@@ -1,4 +1,4 @@
-use app::models::{Role, User, Writer};
+use app::models::{Role, SiteSettings, User, Writer};
 use laravel::auth::MustVerifyEmail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -53,6 +53,29 @@ async fn setup_can_create_a_separate_writer(app: Application) -> laravel::Result
     assert_eq!(admin.get_role_names().await?, ["admin"]);
     assert_eq!(writer.get_role_names().await?, ["writer"]);
     assert_eq!(Writer::query().first_or_fail().await?.user_id, writer.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn setup_puts_the_writer_on_the_home_page(app: Application) -> laravel::Result<()> {
+    app.command("setup")
+        .expects_question("Name of the admin", "Taylor Otwell")
+        .expects_question("Email address of the admin", "taylor@example.com")
+        .expects_password("Password for the admin", "correct horse battery")
+        .expects_confirmation("Is the admin also the writer?", true)
+        .expects_question("Pen name of the writer", "T. Otwell")
+        .await
+        .assert_successful();
+
+    let writer = Writer::query().first_or_fail().await?;
+
+    assert_eq!(SiteSettings::current().await?.primary_writer_id, Some(writer.id));
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("writer.pen_name", "T. Otwell");
 
     Ok(())
 }

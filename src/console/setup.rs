@@ -1,10 +1,10 @@
 use laravel::console::{Console, command};
 use laravel::container::Inject;
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use spatie_permission::{HasRoles, PermissionRegistrar, Scope};
 
-use crate::models::{Role, User, Writer};
+use crate::models::{Role, SiteSettings, User, Writer};
 
 struct NewAccount {
     name: String,
@@ -67,9 +67,15 @@ async fn setup(console: &mut Console, registrar: Inject<PermissionRegistrar>) ->
             None => admin,
         };
         writer.assign_role(Role::Writer).await?;
-        create!(Writer {
+        let writer = create!(Writer {
             user: &writer,
             pen_name: &pen_name,
+        })
+        .await?;
+
+        let mut settings = SiteSettings::current().await?;
+        update!(settings {
+            primary_writer: &writer
         })
         .await?;
 

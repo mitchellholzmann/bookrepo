@@ -94,6 +94,8 @@ The command asks for the name, email address and password of the admin. The admi
 
 Last, it asks for the writer's pen name. That is the name readers see. The writer can change it later, together with the rest of their profile.
 
+This writer is the one the home page shows.
+
 Everyone else creates their own account on the site's sign-up page.
 
 ## 6. Run
