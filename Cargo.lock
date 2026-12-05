@@ -765,6 +765,7 @@ dependencies = [
  "serde_json",
  "spatie-laravel-honeypot",
  "spatie-laravel-permission",
+ "spatie-laravel-sluggable",
  "thiserror",
  "tokio",
  "tracing",
@@ -3802,6 +3803,18 @@ checksum = "27aecaf353d26b84d5ae4a42aa52bbcdfa565b5867cebec84d5836254a496298"
 dependencies = [
  "laravel-rust",
  "serde",
+ "spatie-laravel-package-tools",
+ "thiserror",
+]
+
+[[package]]
+name = "spatie-laravel-sluggable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "222149d02bfa89de91a4b237c3398da995296dfe7f7b1e22e7de93ae0b652380"
+dependencies = [
+ "laravel-rust",
+ "percent-encoding",
  "spatie-laravel-package-tools",
  "thiserror",
 ]

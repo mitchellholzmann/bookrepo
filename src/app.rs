@@ -13,6 +13,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_providers(|providers| {
             providers.add(spatie_honeypot::service_provider());
             providers.add(spatie_permission::service_provider::<User, spatie_permission::Role>());
+            providers.add(spatie_sluggable::service_provider());
         })
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))

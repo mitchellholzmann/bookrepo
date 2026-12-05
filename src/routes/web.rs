@@ -3,13 +3,14 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    about, email_verification, new_passwords, password_reset_links, registrations, sessions, welcome,
+    about, email_verification, new_passwords, password_reset_links, registrations, sessions, welcome, writers,
 };
 use crate::http::middleware::protect_against_spam;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/about", about::show);
+    route.get("/writers/{writer:slug}", writers::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/sign-up", registrations::create);

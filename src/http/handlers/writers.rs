@@ -1,0 +1,14 @@
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
+use serde_json::json;
+
+use crate::models::Writer;
+
+pub async fn show(writer: Writer) -> Page {
+    head::merge(Head::new().title(&writer.pen_name));
+
+    inertia::render(
+        "writers/Show",
+        props! { writer => json!({ "pen_name": writer.pen_name, "bio": writer.bio }) },
+    )
+}
