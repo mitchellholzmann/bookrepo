@@ -11,6 +11,8 @@ const guestLinks = [
     { href: '/sign-up', label: 'Sign up' },
 ];
 
+const writerLinks = [{ href: '/writer-profile/edit', label: 'Writer profile' }];
+
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;
     const { url } = usePage();
@@ -23,19 +25,21 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         {name}
                     </Link>
                     <div className="flex items-center gap-6 text-sm">
-                        {[...links, ...(auth.user ? [] : guestLinks)].map((link) => (
-                            <Link
-                                key={link.href}
-                                href={link.href}
-                                className={
-                                    url === link.href
-                                        ? 'font-medium text-zinc-900'
-                                        : 'text-zinc-500 hover:text-zinc-900'
-                                }
-                            >
-                                {link.label}
-                            </Link>
-                        ))}
+                        {[...links, ...(auth.user ? [] : guestLinks), ...(auth.user?.is_writer ? writerLinks : [])].map(
+                            (link) => (
+                                <Link
+                                    key={link.href}
+                                    href={link.href}
+                                    className={
+                                        url === link.href
+                                            ? 'font-medium text-zinc-900'
+                                            : 'text-zinc-500 hover:text-zinc-900'
+                                    }
+                                >
+                                    {link.label}
+                                </Link>
+                            ),
+                        )}
                         {auth.user && (
                             <>
                                 <span className="font-medium">{auth.user.name}</span>

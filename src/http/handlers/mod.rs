@@ -5,4 +5,5 @@ pub mod password_reset_links;
 pub mod registrations;
 pub mod sessions;
 pub mod welcome;
+pub mod writer_profile;
 pub mod writers;

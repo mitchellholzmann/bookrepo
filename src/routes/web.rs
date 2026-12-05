@@ -1,11 +1,15 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
+use laravel::routing::resource;
+use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, new_passwords, password_reset_links, registrations, sessions, welcome, writers,
+    about, email_verification, new_passwords, password_reset_links, registrations, sessions, welcome, writer_profile,
+    writers,
 };
 use crate::http::middleware::protect_against_spam;
+use crate::models::{Role, User};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -43,9 +47,15 @@ pub fn routes(route: &mut Router) {
         route
             .get("/verify-email/{id}/{hash}", email_verification::update)
             .middleware(Throttle::per_minute(6).bucket("verification-verify"));
+
+        resource!(writer_profile).single().middleware(only(Role::Writer));
     });
 
     route
         .fallback(async || laravel::abort(404))
         .without_middleware::<PreventRequestForgery>();
+}
+
+fn only(role: Role) -> PermissionMiddleware<User> {
+    PermissionMiddleware::new(PermissionRegistrar::default(), MiddlewareKind::Role, [role.name()])
 }
