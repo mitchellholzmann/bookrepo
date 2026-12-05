@@ -1,4 +1,4 @@
-use laravel::auth::Auth;
+use laravel::auth::{Auth, EmailVerification};
 use laravel::hash::Password;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
@@ -6,7 +6,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use spatie_honeypot::Honeypot;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::email_verification;
 use crate::models::User;
 
 #[laravel::input]
@@ -30,7 +30,11 @@ pub async fn create(honeypot: Inject<Honeypot>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(auth: Auth<User>, Valid(form): Valid<SignUp>) -> laravel::Result<Redirect> {
+pub async fn store(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    Valid(form): Valid<SignUp>,
+) -> laravel::Result<Redirect> {
     let user = create!(User {
         name: &form.name,
         email: &form.email,
@@ -40,5 +44,7 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<SignUp>) -> laravel::Res
 
     auth.login(&user).await?;
 
-    Ok(redirect!(welcome::show))
+    verification.send_link(&user).await?;
+
+    Ok(redirect!(email_verification::show))
 }

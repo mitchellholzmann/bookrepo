@@ -1,4 +1,6 @@
 use app::models::User;
+use laravel::auth::VerificationEmail;
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use spatie_honeypot::Honeypot;
@@ -37,13 +39,16 @@ async fn the_sign_up_page_renders(app: Application) {
 
 #[laravel::test]
 async fn visitors_can_sign_up(app: Application) {
+    let mail = mail::fake();
     let form = sign_up_form(&app, &DETAILS, "").await;
 
     app.post("/sign-up")
         .form(form)
         .await
-        .assert_redirect_to("/")
+        .assert_redirect_to("/verify-email")
         .assert_authenticated();
+
+    mail.assert_queued_where::<VerificationEmail>(|queued| queued.has_to("taylor@example.com"));
 
     app.assert_database_has(
         "users",
