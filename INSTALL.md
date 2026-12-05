@@ -120,6 +120,10 @@ Run both under a process manager such as systemd, so they start with the machine
 
 Your site answers at `/up` once it has started, which is useful for monitoring.
 
+## Uploaded files
+
+Avatars and other uploads are kept in `storage/app/public` and served from `/storage`. Include that directory in your backups, next to the database.
+
 ## Upgrading
 
 ```shell
@@ -132,4 +136,4 @@ npm run build
 
 Then restart the website and the worker. Migrations only move forward, so a new version starts on the database of an older one.
 
-Make a backup of your database before upgrading.
+Make a backup of your database and of `storage/app/public` before upgrading.
