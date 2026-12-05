@@ -6,7 +6,10 @@ const links = [
     { href: '/about', label: 'About' },
 ];
 
-const guestLinks = [{ href: '/login', label: 'Log in' }];
+const guestLinks = [
+    { href: '/login', label: 'Log in' },
+    { href: '/sign-up', label: 'Sign up' },
+];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;

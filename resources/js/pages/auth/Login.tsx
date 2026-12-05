@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 
 import Field from '../../components/Field';
 import SubmitButton from '../../components/SubmitButton';
@@ -35,6 +35,12 @@ export default function Login() {
                     </>
                 )}
             </Form>
+            <p className="text-sm text-zinc-600">
+                New here?{' '}
+                <Link href="/sign-up" className="font-medium text-zinc-900 underline underline-offset-4">
+                    Sign up
+                </Link>
+            </p>
         </AppLayout>
     );
 }
