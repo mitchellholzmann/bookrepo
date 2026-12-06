@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use spatie_medialibrary::MediaLibrary;
 
 use crate::http::handlers::writing::stories;
-use crate::models::{Story, StoryPolicy};
+use crate::models::{Story, StoryPolicy, User};
 
 #[laravel::input]
 #[validate(authorize(StoryPolicy::update, route("story")))]
@@ -27,4 +27,18 @@ pub async fn store(
         .await?;
 
     Ok(redirect!(stories::edit, &story).with("status", "The cover is saved."))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    story: Story,
+    library: Inject<MediaLibrary>,
+) -> laravel::Result<Redirect> {
+    user.authorize(StoryPolicy::update, &story).await?;
+
+    library
+        .clear_media_collection(&story.media_owner()?, Story::COVERS)
+        .await?;
+
+    Ok(redirect!(stories::edit, &story).with("status", "The cover is removed."))
 }

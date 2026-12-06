@@ -64,6 +64,29 @@ async fn a_new_cover_replaces_the_old_one(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test]
+async fn a_writer_can_remove_the_cover_of_their_story(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+
+    app.post(format!("/writing/stories/{}/cover", story.id))
+        .acting_as(&user)
+        .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/writing/stories/{}/cover", story.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}/edit", story.id))
+        .assert_session_has("status", "The cover is removed.");
+
+    app.assert_database_empty("media").await;
+    assert_eq!(story.cover_url().await?, None);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_cover_must_be_a_jpeg_or_png_image(app: Application) -> laravel::Result<()> {
     storage::fake("public")?;
     let (user, story) = story().await?;
@@ -140,6 +163,28 @@ async fn a_writer_cannot_change_the_cover_of_another_writers_story(app: Applicat
 }
 
 #[laravel::test]
+async fn a_writer_cannot_remove_the_cover_of_another_writers_story(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, _) = story().await?;
+    let (owner, other) = story().await?;
+
+    app.post(format!("/writing/stories/{}/cover", other.id))
+        .acting_as(&owner)
+        .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/writing/stories/{}/cover", other.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    app.assert_database_count("media", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn readers_cannot_change_a_cover(app: Application) -> laravel::Result<()> {
     let reader = User::factory().create().await?;
     let story = Story::factory().create().await?;
@@ -147,6 +192,10 @@ async fn readers_cannot_change_a_cover(app: Application) -> laravel::Result<()> 
     app.post(format!("/writing/stories/{}/cover", story.id))
         .acting_as(&reader)
         .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_forbidden();
+    app.delete(format!("/writing/stories/{}/cover", story.id))
+        .acting_as(&reader)
         .await
         .assert_forbidden();
 
