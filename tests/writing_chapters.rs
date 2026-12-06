@@ -280,3 +280,183 @@ async fn readers_cannot_add_chapters(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_new_chapter_is_a_draft(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+
+    app.post(format!("/writing/stories/{}/chapters", story.id))
+        .acting_as(&user)
+        .form([("title", "The letter")])
+        .await
+        .assert_redirect();
+
+    app.assert_database_has("chapters", json!({ "title": "The letter", "published_at": null }))
+        .await;
+
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("chapters.0.state", "draft")
+        .equals("chapters.0.published_at", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_publish_a_chapter_right_away(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    app.freeze_second();
+
+    app.post(format!("/writing/stories/{}/chapters", story.id))
+        .acting_as(&user)
+        .form([("title", "The letter"), ("state", "published"), ("publish_at", "")])
+        .await
+        .assert_redirect();
+
+    let chapter = story.chapters().first_or_fail().await?;
+
+    assert_eq!(chapter.published_at, Some(laravel::now().timestamp()));
+
+    app.get(format!("/writing/stories/{}/chapters/{}/edit", story.id, chapter.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("chapter.state", "published");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_schedule_a_chapter(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    app.freeze_second();
+    let friday = laravel::now().plus(3.days()).timestamp();
+
+    app.post(format!("/writing/stories/{}/chapters", story.id))
+        .acting_as(&user)
+        .form([
+            ("title", "The letter"),
+            ("state", "scheduled"),
+            ("publish_at", &friday.to_string()),
+        ])
+        .await
+        .assert_redirect();
+
+    let chapter = story.chapters().first_or_fail().await?;
+
+    assert_eq!(chapter.published_at, Some(friday));
+
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("chapters.0.state", "scheduled")
+        .equals("chapters.0.published_at", friday.to_string());
+
+    app.travel(4.days());
+
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("chapters.0.state", "published");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_scheduled_chapter_needs_a_time_that_is_still_to_come(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let yesterday = laravel::now().minus(1.day()).timestamp().to_string();
+
+    for time in ["", &yesterday, "next friday"] {
+        app.post(format!("/writing/stories/{}/chapters", story.id))
+            .acting_as(&user)
+            .from(&format!("/writing/stories/{}/chapters/create", story.id))
+            .form([("title", "The letter"), ("state", "scheduled"), ("publish_at", time)])
+            .await
+            .assert_invalid(&["publish_at"]);
+    }
+
+    app.assert_database_empty("chapters").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_chapter_cannot_get_an_unknown_state(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+
+    app.post(format!("/writing/stories/{}/chapters", story.id))
+        .acting_as(&user)
+        .from(&format!("/writing/stories/{}/chapters/create", story.id))
+        .form([("title", "The letter"), ("state", "leaked")])
+        .await
+        .assert_invalid(&["state"]);
+
+    app.assert_database_empty("chapters").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_published_chapter_keeps_the_moment_it_came_out(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    app.freeze_second();
+    let last_week = laravel::now().minus(7.days()).timestamp();
+    let mut chapter = create!(Chapter::factory() { story: &story, published_at: Some(last_week) }).await?;
+
+    app.put(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .form([("title", "The letter, again"), ("state", "published")])
+        .await
+        .assert_redirect();
+
+    chapter.refresh().await?;
+
+    assert_eq!(chapter.title, "The letter, again");
+    assert_eq!(chapter.published_at, Some(last_week));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_scheduled_chapter_can_be_published_right_away(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    app.freeze_second();
+    let friday = laravel::now().plus(3.days()).timestamp();
+    let mut chapter = create!(Chapter::factory() { story: &story, published_at: Some(friday) }).await?;
+
+    app.put(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .form([("title", "The letter"), ("state", "published")])
+        .await
+        .assert_redirect();
+
+    chapter.refresh().await?;
+
+    assert_eq!(chapter.published_at, Some(laravel::now().timestamp()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_take_a_chapter_back_to_a_draft(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let last_week = laravel::now().minus(7.days()).timestamp();
+    let mut chapter = create!(Chapter::factory() { story: &story, published_at: Some(last_week) }).await?;
+
+    app.put(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .form([("title", "The letter"), ("state", "draft")])
+        .await
+        .assert_redirect();
+
+    chapter.refresh().await?;
+
+    assert_eq!(chapter.published_at, None);
+
+    Ok(())
+}

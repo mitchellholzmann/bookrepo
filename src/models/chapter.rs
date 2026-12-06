@@ -1,7 +1,7 @@
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::Story;
+use crate::models::{PublishState, Story};
 
 #[model]
 pub struct Chapter {
@@ -10,11 +10,18 @@ pub struct Chapter {
     pub position: i32,
     pub title: String,
     pub body: String,
+    pub published_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to]
     pub story: BelongsTo<Story>,
+}
+
+impl Chapter {
+    pub fn publish_state(&self) -> PublishState {
+        PublishState::of(self.published_at)
+    }
 }
 
 #[factory(Chapter)]

@@ -82,7 +82,14 @@ pub async fn show(Authenticated(user): Authenticated<User>, story: Story) -> lar
             }),
             chapters => chapters
                 .iter()
-                .map(|chapter| json!({ "id": chapter.id, "title": chapter.title }))
+                .map(|chapter| {
+                    json!({
+                        "id": chapter.id,
+                        "title": chapter.title,
+                        "state": chapter.publish_state(),
+                        "published_at": chapter.published_at,
+                    })
+                })
                 .collect::<Vec<_>>(),
         },
     ))
