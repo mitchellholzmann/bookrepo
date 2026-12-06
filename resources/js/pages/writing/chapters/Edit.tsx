@@ -2,9 +2,11 @@ import { Form, Link } from '@inertiajs/react';
 
 import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
+import PublishFields from '../../../components/PublishFields';
 import RichTextEditor from '../../../components/RichTextEditor';
 import SubmitButton from '../../../components/SubmitButton';
 import AppLayout from '../../../layouts/AppLayout';
+import type { PublishState } from '../../../lib/publishState';
 
 interface Props {
     story: {
@@ -15,6 +17,8 @@ interface Props {
         id: number;
         title: string;
         body: string;
+        state: PublishState;
+        published_at: string | null;
     };
 }
 
@@ -46,6 +50,7 @@ export default function Edit({ story, chapter }: Props) {
                             error={errors.title}
                         />
                         <RichTextEditor label="Text" name="body" defaultValue={chapter.body} error={errors.body} />
+                        <PublishFields state={chapter.state} publishedAt={chapter.published_at} errors={errors} />
                         <SubmitButton processing={processing}>Save</SubmitButton>
                     </>
                 )}

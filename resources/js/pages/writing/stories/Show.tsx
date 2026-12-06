@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import ChapterList from '../../../components/ChapterList';
 import Cover from '../../../components/Cover';
 import AppLayout from '../../../layouts/AppLayout';
+import type { PublishState } from '../../../lib/publishState';
 import { storyStatusLabels, type StoryStatus } from '../../../lib/storyStatus';
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
     chapters: {
         id: number;
         title: string;
+        state: PublishState;
+        published_at: string | null;
     }[];
 }
 

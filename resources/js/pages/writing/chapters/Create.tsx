@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 
 import Field from '../../../components/Field';
+import PublishFields from '../../../components/PublishFields';
 import RichTextEditor from '../../../components/RichTextEditor';
 import SubmitButton from '../../../components/SubmitButton';
 import AppLayout from '../../../layouts/AppLayout';
@@ -29,6 +30,7 @@ export default function Create({ story }: Props) {
                     <>
                         <Field label="Title" name="title" maxLength={255} required error={errors.title} />
                         <RichTextEditor label="Text" name="body" error={errors.body} />
+                        <PublishFields errors={errors} />
                         <SubmitButton processing={processing}>Add chapter</SubmitButton>
                     </>
                 )}

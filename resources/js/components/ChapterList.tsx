@@ -11,9 +11,13 @@ import { isSortable, useSortable } from '@dnd-kit/react/sortable';
 import { Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { publishStateLabel, type PublishState } from '../lib/publishState';
+
 interface Chapter {
     id: number;
     title: string;
+    state: PublishState;
+    published_at: string | null;
 }
 
 interface Props {
@@ -196,12 +200,15 @@ function Row({ storyId, chapter, index, count, sortable, onStep }: RowProps) {
                 </button>
             )}
             <span className="w-6 shrink-0 text-right text-sm text-zinc-500 tabular-nums">{index + 1}</span>
-            <Link
-                href={`/writing/stories/${storyId}/chapters/${chapter.id}/edit`}
-                className="min-w-0 flex-1 font-medium underline-offset-4 hover:underline"
-            >
-                {chapter.title}
-            </Link>
+            <div className="flex min-w-0 flex-1 flex-col">
+                <Link
+                    href={`/writing/stories/${storyId}/chapters/${chapter.id}/edit`}
+                    className="self-start font-medium underline-offset-4 hover:underline"
+                >
+                    {chapter.title}
+                </Link>
+                <span className="text-sm text-zinc-600">{publishStateLabel(chapter.state, chapter.published_at)}</span>
+            </div>
             {sortable && (
                 <div className="flex shrink-0 gap-4">
                     <StepButton direction="up" title={chapter.title} disabled={index === 0} onStep={onStep} />
