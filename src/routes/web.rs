@@ -54,6 +54,9 @@ pub fn routes(route: &mut Router) {
             .get("/verify-email/{id}/{hash}", email_verification::update)
             .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
+        route.post("/stories/{story:slug}/follow", stories::follow::store);
+        route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
+
         route.middleware(only(Role::Writer)).group(|route| {
             resource!(writer_profile).single();
             route.post("/writer-profile/avatar", writer_profile::avatar::store);

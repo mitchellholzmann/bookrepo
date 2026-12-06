@@ -1,6 +1,8 @@
 use laravel::auth::policy;
 use laravel::db::{self, Builder, col};
-use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update};
+use laravel::model::{
+    BelongsTo, BelongsToMany, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update,
+};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -25,6 +27,8 @@ pub struct Story {
     pub writer: BelongsTo<Writer>,
     #[has_many]
     pub chapters: HasMany<Chapter>,
+    #[belongs_to_many(table = "follows")]
+    pub followers: BelongsToMany<User>,
 }
 
 impl Story {

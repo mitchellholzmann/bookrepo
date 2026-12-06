@@ -1,10 +1,12 @@
+use laravel::auth::Auth;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
-use crate::models::{Story, Writer};
+use crate::models::{Story, User, Writer};
 
 pub mod chapters;
+pub mod follow;
 
 /// The stories of a writer that readers can open, newest first, as shown in a list on a public page.
 pub async fn cards(writer: &Writer) -> laravel::Result<Vec<Value>> {
@@ -29,12 +31,16 @@ pub async fn cards(writer: &Writer) -> laravel::Result<Vec<Value>> {
     Ok(cards)
 }
 
-pub async fn show(story: Story) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, story: Story) -> laravel::Result<Page> {
     let chapters = story.chapters_out().await?;
 
     laravel::abort_if(chapters.is_empty(), 404)?;
 
     let writer = story.writer().first_or_fail().await?;
+    let following = match auth.user().await? {
+        Some(user) => Some(user.follows(&story).await?),
+        None => None,
+    };
 
     head::merge(Head::new().title(&story.title));
 
@@ -50,6 +56,7 @@ pub async fn show(story: Story) -> laravel::Result<Page> {
             }),
             writer => json!({ "pen_name": writer.pen_name, "slug": writer.slug }),
             chapters,
+            following,
         },
     ))
 }

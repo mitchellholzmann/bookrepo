@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import Cover from '../../components/Cover';
+import FollowButton from '../../components/FollowButton';
 import AppLayout from '../../layouts/AppLayout';
 import { formatDate } from '../../lib/dates';
 import { storyStatusLabels, type StoryStatus } from '../../lib/storyStatus';
@@ -22,9 +23,10 @@ interface Props {
         title: string;
         published_at: string;
     }[];
+    following: boolean | null;
 }
 
-export default function Show({ story, writer, chapters }: Props) {
+export default function Show({ story, writer, chapters, following }: Props) {
     return (
         <AppLayout>
             <div className="flex items-start gap-6">
@@ -41,12 +43,15 @@ export default function Show({ story, writer, chapters }: Props) {
                         </Link>
                     </p>
                     <p className="text-sm text-zinc-600">{storyStatusLabels[story.status]}</p>
-                    <Link
-                        href={`/stories/${story.slug}/chapters/${chapters[0].id}`}
-                        className="mt-2 self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
-                    >
-                        Start reading
-                    </Link>
+                    <div className="mt-2 flex flex-wrap items-center gap-4">
+                        <Link
+                            href={`/stories/${story.slug}/chapters/${chapters[0].id}`}
+                            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                        >
+                            Start reading
+                        </Link>
+                        <FollowButton story={story.slug} following={following} />
+                    </div>
                 </div>
             </div>
             {story.synopsis && <p className="whitespace-pre-line text-zinc-700">{story.synopsis}</p>}
