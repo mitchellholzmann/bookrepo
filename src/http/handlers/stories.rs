@@ -38,12 +38,13 @@ pub async fn card(story: &Story) -> laravel::Result<Value> {
 }
 
 pub async fn show(auth: Auth<User>, story: Story) -> laravel::Result<Page> {
-    let chapters = story.chapters_out().await?;
+    let reader = auth.user().await?;
+    let chapters = story.chapters_for(reader.as_ref()).await?;
 
     laravel::abort_if(chapters.is_empty(), 404)?;
 
     let writer = story.writer().first_or_fail().await?;
-    let following = match auth.user().await? {
+    let following = match &reader {
         Some(user) => Some(user.follows(&story).await?),
         None => None,
     };

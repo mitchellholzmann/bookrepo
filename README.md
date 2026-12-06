@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. Taking payments is not built yet.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand. Taking payments is not built yet.
 
 What works today:
 
@@ -24,13 +24,15 @@ What works today:
 - A public blog with a page for each post that is out
 - Following a story, with a page that lists the stories a reader follows
 - An email to the followers of a story when new chapters are out, with a link to stop following
+- Tiers that a writer sets up, and a page to give a reader a tier by hand
+- Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Early access, so supporters can read new chapters before everyone else
+- Chapters that are always open or only for supporters, and blog posts for supporters
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books

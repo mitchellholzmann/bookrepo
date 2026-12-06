@@ -1,4 +1,4 @@
-use app::support::rich_text::clean;
+use app::support::rich_text::{clean, preview};
 
 #[test]
 fn the_formatting_of_the_editor_is_kept() {
@@ -59,4 +59,22 @@ fn links_that_run_code_or_stay_on_the_site_lose_their_address() {
         clean(r#"<a href="/logout">click</a>"#),
         r#"<a rel="noopener noreferrer nofollow">click</a>"#,
     );
+}
+
+#[test]
+fn a_preview_holds_the_first_words_without_formatting() {
+    let twenty_words = concat!(
+        "<h2>Part one</h2><p>She <strong>ran</strong>, fast &amp; far.</p>",
+        "<p>No one followed her past the last house of the village that night.</p>",
+    );
+
+    assert_eq!(preview(twenty_words), "Part one She ran,");
+    assert_eq!(preview(&twenty_words.repeat(2)), "Part one She ran, fast &amp; far. No");
+}
+
+#[test]
+fn a_preview_gives_away_little_of_a_short_text_and_stops_in_a_long_one() {
+    assert_eq!(preview(""), "");
+    assert_eq!(preview("<p>Four words, no more.</p>"), "");
+    assert_eq!(preview(&"<p>word</p>".repeat(1000)).split(' ').count(), 80);
 }

@@ -4,6 +4,7 @@ import Cover from '../../components/Cover';
 import FollowButton from '../../components/FollowButton';
 import AppLayout from '../../layouts/AppLayout';
 import { formatDate } from '../../lib/dates';
+import { opensWhen, type Lock } from '../../lib/locks';
 import { storyStatusLabels, type StoryStatus } from '../../lib/storyStatus';
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
         id: number;
         title: string;
         published_at: string;
+        lock: Lock | null;
     }[];
     following: boolean | null;
 }
@@ -71,9 +73,13 @@ export default function Show({ story, writer, chapters, following }: Props) {
                             >
                                 {chapter.title}
                             </Link>
-                            <time dateTime={chapter.published_at} className="shrink-0 text-sm text-zinc-600">
-                                {formatDate(chapter.published_at)}
-                            </time>
+                            {chapter.lock ? (
+                                <span className="shrink-0 text-sm text-zinc-600">Opens {opensWhen(chapter.lock)}</span>
+                            ) : (
+                                <time dateTime={chapter.published_at} className="shrink-0 text-sm text-zinc-600">
+                                    {formatDate(chapter.published_at)}
+                                </time>
+                            )}
                         </li>
                     ))}
                 </ol>
