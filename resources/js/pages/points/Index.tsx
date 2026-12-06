@@ -6,12 +6,15 @@ import { formatPoints } from '../../lib/points';
 
 interface Line {
     /** Points that ran out before they were used are `expired`. */
-    kind: 'earned' | 'taken_back' | 'expired';
+    kind: 'earned' | 'taken_back' | 'spent' | 'returned' | 'expired';
     /** Above zero for points that came in, below zero for points that went. */
     amount: number;
     at: string;
     /** When points that came in run out, as long as some of them are left. */
     use_before: string | null;
+    /** The goal the points went into or came back from, and the story it is of. */
+    goal: string | null;
+    story: string | null;
 }
 
 interface Writer {
@@ -23,11 +26,21 @@ interface Writer {
     lines: Line[];
 }
 
-const reasons: Record<Line['kind'], string> = {
-    earned: 'For a month of your membership that you paid for',
-    taken_back: 'Taken back, because the payment for that month was refunded',
-    expired: 'Not used in time',
-};
+/** Why points came or went. */
+function reason(line: Line) {
+    switch (line.kind) {
+        case 'earned':
+            return 'For a month of your membership that you paid for';
+        case 'taken_back':
+            return 'Taken back, because the payment for that month was refunded';
+        case 'spent':
+            return `Put into the chapter goal ${line.goal} of ${line.story}`;
+        case 'returned':
+            return `Back from the chapter goal ${line.goal} of ${line.story}, which was cancelled`;
+        case 'expired':
+            return 'Not used in time';
+    }
+}
 
 export default function Index({ writers }: { writers: Writer[] }) {
     return (
@@ -71,7 +84,7 @@ export default function Index({ writers }: { writers: Writer[] }) {
                         {writer.lines.map((line, index) => (
                             <li key={index} className="flex items-center justify-between gap-4 px-4 py-3">
                                 <div className="flex min-w-0 flex-col">
-                                    <span>{reasons[line.kind]}</span>
+                                    <span>{reason(line)}</span>
                                     <span className="text-sm text-zinc-600">
                                         {formatDate(line.at)}
                                         {line.use_before && `, to use before ${formatDate(line.use_before)}`}

@@ -40,11 +40,23 @@ interface Props {
         collected: number;
         currency: string;
     } | null;
+    /** How many points the reader can put into that goal. */
+    points: number;
     /** The goals readers brought together, whose chapter is not out yet. */
     awaited_goals: { title: string; description: string | null }[];
 }
 
-export default function Show({ story, writer, chapters, following, bought, offer, goal, awaited_goals }: Props) {
+export default function Show({
+    story,
+    writer,
+    chapters,
+    following,
+    bought,
+    offer,
+    goal,
+    points,
+    awaited_goals,
+}: Props) {
     // While a goal collects, what readers give shows up without loading the page again.
     usePoll(15000, { only: ['goal', 'awaited_goals'] }, { autoStart: goal !== null });
 
@@ -98,12 +110,22 @@ export default function Show({ story, writer, chapters, following, bought, offer
                         target={goal.target}
                         currency={goal.currency}
                     />
-                    <Link
-                        href={`/stories/${story.slug}/contributions/create`}
-                        className="self-start rounded-md border border-zinc-900 px-4 py-2 text-sm font-medium outline-offset-2 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-900"
-                    >
-                        Contribute
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <Link
+                            href={`/stories/${story.slug}/contributions/create`}
+                            className="rounded-md border border-zinc-900 px-4 py-2 text-sm font-medium outline-offset-2 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                        >
+                            Contribute
+                        </Link>
+                        {points > 0 && (
+                            <Link
+                                href={`/stories/${story.slug}/points/create`}
+                                className="text-sm font-medium text-zinc-900 underline underline-offset-4"
+                            >
+                                Use your {points === 1 ? 'point' : `${points} points`}
+                            </Link>
+                        )}
+                    </div>
                 </section>
             )}
             {awaited_goals.length > 0 && (

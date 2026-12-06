@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Membership, Payment, Tier, User, Writer};
+use crate::models::{Goal, Membership, Payment, Tier, User, Writer};
 use crate::support::stripe;
 
 /// Why the points of a reader went up or down.
@@ -15,6 +15,10 @@ pub enum PointChange {
     Earned,
     /// The payment for that month went back, and so did the points of it that were not used.
     TakenBack,
+    /// The reader put the points into a chapter goal.
+    Spent,
+    /// The writer cancelled that goal, and the points came back.
+    Returned,
 }
 
 /// A line in the list of points a reader has with a writer. Points only fill the chapter goals of
@@ -34,6 +38,8 @@ pub struct PointEntry {
     pub expires_at: Option<Timestamp>,
     /// The paid month the points came with, or the refunded one they were taken back for.
     pub payment_id: Option<u64>,
+    /// The goal that points went into, or came back from when it was cancelled.
+    pub goal_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -43,6 +49,8 @@ pub struct PointEntry {
     pub writer: BelongsTo<Writer>,
     #[belongs_to]
     pub payment: BelongsTo<Option<Payment>>,
+    #[belongs_to]
+    pub goal: BelongsTo<Option<Goal>>,
 }
 
 impl PointEntry {
@@ -151,6 +159,63 @@ impl PointEntry {
             .await?;
 
             update!(earned { remaining: 0_u32 }).await
+        })
+        .await
+    }
+
+    /// Takes points of a reader for a goal, the ones that run out first before the others.
+    /// Says no when the reader has fewer points with the writer of the goal. It counts on a
+    /// transaction around it, which keeps the points it reads until they are taken.
+    pub async fn spend(user_id: u64, writer_id: u64, points: u32, goal: &Goal) -> laravel::Result<bool> {
+        let mut usable = Self::query()
+            .filter(Self::user_id.eq(user_id) & Self::writer_id.eq(writer_id))
+            .filter(Self::is_usable())
+            .order_by(Self::expires_at)
+            .order_by(Self::id)
+            .lock_for_update()
+            .get()
+            .await?;
+
+        if points == 0 || usable.iter().map(|entry| entry.remaining).sum::<u32>() < points {
+            return Ok(false);
+        }
+
+        let mut left = points;
+
+        for entry in &mut usable {
+            let part = entry.remaining.min(left);
+
+            if part == 0 {
+                break;
+            }
+
+            update!(entry { remaining -= part }).await?;
+            left -= part;
+        }
+
+        create!(PointEntry {
+            user_id: user_id,
+            writer_id: writer_id,
+            kind: PointChange::Spent,
+            amount: -points.cast_signed(),
+            goal_id: Some(goal.id),
+        })
+        .await?;
+
+        Ok(true)
+    }
+
+    /// Gives a reader the points back that they put into a goal that was cancelled.
+    /// They count as new, so the reader has the full time to use them again.
+    pub async fn give_back(user_id: u64, writer_id: u64, points: u32, goal_id: u64) -> laravel::Result<Self> {
+        create!(PointEntry {
+            user_id: user_id,
+            writer_id: writer_id,
+            kind: PointChange::Returned,
+            amount: points.cast_signed(),
+            remaining: points,
+            expires_at: Some(Self::runs_out_at()),
+            goal_id: Some(goal_id),
         })
         .await
     }

@@ -5,10 +5,10 @@ use serde::Serialize;
 
 use crate::events::ContributionReceived;
 use crate::jobs::RefundShare;
-use crate::models::{Chapter, Goal, Payment, Refund, Story, User};
+use crate::models::{Chapter, Goal, Payment, PointEntry, Refund, Story, User};
 use crate::support::stripe::{self, CheckoutSession};
 
-/// Money that someone gave once for the chapter goals of a story.
+/// What someone gave once for the chapter goals of a story: money, or the points of a reader.
 /// What was paid is kept as the payment of the contribution, and the goals it counts for as its shares.
 #[model]
 pub struct Contribution {
@@ -23,7 +23,12 @@ pub struct Contribution {
     pub currency: String,
     /// The part that counts for no goal yet, in cents. It goes to the next goal that collects.
     pub waiting: u32,
-    pub stripe_checkout_session_id: String,
+    /// Empty for a contribution with points.
+    pub stripe_checkout_session_id: Option<String>,
+    /// How many points the contribution was made with, each counting as 1.00.
+    /// A contribution with points has no payment, and brings the writer no money.
+    #[default]
+    pub points: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -52,9 +57,18 @@ pub struct Share {
 }
 
 impl Share {
+    /// How many cents of a goal one point fills.
+    pub const CENTS_PER_POINT: u32 = 100;
+
     /// Gives the money of this share back to who paid it, because its goal was cancelled.
-    /// The share is gone once the refund is written down.
+    /// The share is gone once the refund is written down. Points go back to the reader they came from.
     pub async fn give_back(&self) -> laravel::Result<()> {
+        let contribution = self.contribution().first_or_fail().await?;
+
+        if contribution.points > 0 {
+            return self.give_points_back(&contribution).await;
+        }
+
         let payment = Payment::query()
             .filter(Payment::contribution_id.eq(self.contribution_id))
             .first_or_fail()
@@ -92,6 +106,33 @@ impl Share {
         Self::query().filter(Self::id.eq(self.id)).delete().await?;
 
         Ok(())
+    }
+
+    /// Gives the points of this share back, once.
+    async fn give_points_back(&self, contribution: &Contribution) -> laravel::Result<()> {
+        let Some(user_id) = contribution.user_id else {
+            return Err(laravel::Error::msg("A contribution with points has no reader"));
+        };
+        let story = contribution.story().first_or_fail().await?;
+
+        db::transaction(async |_| {
+            let share = Self::query()
+                .filter(Self::id.eq(self.id))
+                .lock_for_update()
+                .first()
+                .await?;
+            let Some(share) = share else {
+                return Ok(());
+            };
+
+            let points = share.amount / Self::CENTS_PER_POINT;
+            PointEntry::give_back(user_id, story.writer_id, points, share.goal_id).await?;
+
+            share.delete().await?;
+
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -177,6 +218,48 @@ impl Contribution {
         }
 
         Ok(())
+    }
+}
+
+impl Contribution {
+    /// Puts points of a reader into the goal of a story that collects. Gives nothing when no goal
+    /// collects, when the reader has fewer points, or when the goal has less room than the points fill.
+    pub async fn give_points(
+        story: &Story,
+        giver: &User,
+        points: u32,
+        name: Option<&str>,
+    ) -> laravel::Result<Option<Self>> {
+        db::transaction(async |_| {
+            story.hold_goals().await?;
+
+            let Some(goal) = story.collecting_goal().await? else {
+                return Ok(None);
+            };
+
+            if points > goal.room_for_points().await?
+                || !PointEntry::spend(giver.id, story.writer_id, points, &goal).await?
+            {
+                return Ok(None);
+            }
+
+            let contribution = create!(Contribution {
+                story_id: story.id,
+                user_id: Some(giver.id),
+                name: name.map(str::to_string),
+                email: &giver.email,
+                currency: &goal.currency,
+                waiting: points * Share::CENTS_PER_POINT,
+                points: points,
+                ..
+            })
+            .await?;
+
+            story.fill_goals().await?;
+
+            Ok(Some(contribution))
+        })
+        .await
     }
 }
 
@@ -302,6 +385,11 @@ impl Goal {
             Ok(())
         })
         .await
+    }
+
+    /// How many points still fit in this goal. A point fills 1.00, so less than that takes none.
+    pub async fn room_for_points(&self) -> laravel::Result<u32> {
+        Ok(self.target.saturating_sub(self.collected().await?) / Share::CENTS_PER_POINT)
     }
 
     /// What readers brought together for this goal so far, in cents.
@@ -431,7 +519,7 @@ impl ContributionFactory {
             email: fake.email(),
             currency: "usd",
             waiting: 0_u32,
-            stripe_checkout_session_id: format!("cs_test_{}", fake.uuid()),
+            stripe_checkout_session_id: Some(format!("cs_test_{}", fake.uuid())),
         })
     }
 }

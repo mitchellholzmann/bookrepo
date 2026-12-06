@@ -160,7 +160,7 @@ pub async fn show(
 
 /// The goal that money for this story goes to first. There is nothing to give to when the site
 /// takes no payments, when readers cannot open the story or when no goal collects.
-async fn collecting_goal(config: &Stripe, story: &Story) -> laravel::Result<Goal> {
+pub(super) async fn collecting_goal(config: &Stripe, story: &Story) -> laravel::Result<Goal> {
     laravel::abort_unless(config.is_set(), 404)?;
     laravel::abort_unless(story.chapters().filter(Chapter::is_out()).exists().await?, 404)?;
 

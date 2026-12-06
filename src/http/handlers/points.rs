@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{PointChange, PointEntry, User, Writer};
+use crate::models::{Goal, PointChange, PointEntry, User, Writer};
 
 /// The points a reader has with one writer.
 #[derive(Serialize)]
@@ -42,6 +42,9 @@ struct Line {
     at: Timestamp,
     /// When points that came in run out, as long as some of them are left.
     use_before: Option<Timestamp>,
+    /// The goal the points went into or came back from, and the story it is of.
+    goal: Option<String>,
+    story: Option<String>,
 }
 
 impl Account {
@@ -64,6 +67,8 @@ impl Account {
             amount: entry.amount.into(),
             at: entry.created_at,
             use_before: entry.expires_at.filter(|_| usable > 0),
+            goal: entry.goal.as_ref().map(|goal| goal.title.clone()),
+            story: entry.goal.as_ref().map(|goal| goal.story.title.clone()),
         });
 
         if let Some(at) = entry.expires_at.filter(|_| usable > 0) {
@@ -80,6 +85,8 @@ impl Account {
                 amount: -i64::from(entry.remaining),
                 at,
                 use_before: None,
+                goal: None,
+                story: None,
             });
         }
     }
@@ -89,7 +96,7 @@ impl Account {
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let entries = PointEntry::query()
         .filter(PointEntry::user_id.eq(user.id))
-        .with(PointEntry::writer)
+        .with((PointEntry::writer, PointEntry::goal.with(Goal::story)))
         .order_by(PointEntry::id.desc())
         .get()
         .await?;

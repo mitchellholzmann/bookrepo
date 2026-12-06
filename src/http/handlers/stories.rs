@@ -6,12 +6,13 @@ use serde_json::{Value, json};
 
 use crate::config::payments::Payments;
 use crate::config::services::Stripe;
-use crate::models::{Purchase, Story, User, Writer};
+use crate::models::{PointEntry, Purchase, Story, User, Writer};
 
 pub mod chapters;
 pub mod contributions;
 pub mod follow;
 pub mod followers;
+pub mod points;
 pub mod purchase;
 
 /// The stories of a writer that readers can open, newest first, as shown in a list on a public page.
@@ -76,6 +77,12 @@ pub async fn show(
         _ => None,
     };
 
+    // The points the reader can put into that goal.
+    let points = match &reader {
+        Some(user) if goal.is_some() => PointEntry::balance(user.id, story.writer_id).await?,
+        _ => 0,
+    };
+
     head::merge(Head::new().title(&story.title));
 
     Ok(inertia::render(
@@ -94,6 +101,7 @@ pub async fn show(
             bought,
             offer => price.map(|price| json!({ "price": price, "currency": payments.currency() })),
             goal,
+            points,
             awaited_goals => story.awaited_goals().await?,
         },
     ))

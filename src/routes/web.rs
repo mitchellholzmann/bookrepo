@@ -84,6 +84,9 @@ pub fn routes(route: &mut Router) {
         route.post("/stories/{story:slug}/follow", stories::follow::store);
         route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
 
+        route.get("/stories/{story:slug}/points/create", stories::points::create);
+        route.post("/stories/{story:slug}/points", stories::points::store);
+
         route.get("/stories/{story:slug}/purchase/create", stories::purchase::create);
         route.get("/stories/{story:slug}/purchase", stories::purchase::show);
         route
