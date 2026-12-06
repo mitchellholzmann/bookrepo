@@ -1,8 +1,18 @@
+use laravel::db::col;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
 
-use crate::models::{Post, PostLine, PublishState};
+use crate::models::{Post, PostLine, PublishState, Writer};
+
+/// The newest posts of a writer that readers can open, as shown on the home page.
+pub async fn latest(writer: &Writer) -> laravel::Result<Vec<PostLine>> {
+    PostLine::out()
+        .filter(col("writer_id").eq(writer.id))
+        .limit(3)
+        .get()
+        .await
+}
 
 pub async fn index() -> laravel::Result<Page> {
     let posts = PostLine::out().simple_paginate::<PostLine>(10).await?;

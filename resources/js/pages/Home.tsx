@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 
 import Avatar from '../components/Avatar';
+import PostList, { type PostLine } from '../components/PostList';
 import StoryList, { type StoryCard } from '../components/StoryList';
 import AppLayout from '../layouts/AppLayout';
 
@@ -12,9 +13,10 @@ interface Props {
         avatar_url: string | null;
     } | null;
     stories: StoryCard[];
+    posts: PostLine[];
 }
 
-export default function Home({ writer, stories }: Props) {
+export default function Home({ writer, stories, posts }: Props) {
     const { name } = usePage().props;
 
     if (!writer) {
@@ -44,6 +46,19 @@ export default function Home({ writer, stories }: Props) {
                         Stories
                     </h2>
                     <StoryList stories={stories} />
+                </section>
+            )}
+            {posts.length > 0 && (
+                <section aria-labelledby="posts-heading" className="flex flex-col gap-4">
+                    <h2 id="posts-heading" className="text-lg font-semibold tracking-tight">
+                        From the blog
+                    </h2>
+                    <PostList posts={posts} />
+                    <p>
+                        <Link href="/blog" className="text-sm font-medium underline underline-offset-4">
+                            All posts
+                        </Link>
+                    </p>
                 </section>
             )}
         </AppLayout>

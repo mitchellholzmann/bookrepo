@@ -1,4 +1,4 @@
-use app::models::{Chapter, SiteSettings, Story, Writer};
+use app::models::{Chapter, Post, SiteSettings, Story, Writer};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -67,6 +67,47 @@ async fn the_home_page_lists_the_stories_of_its_writer_that_can_be_read(app: App
         .has_count("stories", 1)
         .equals("stories.0.title", "The Lighthouse")
         .equals("stories.0.slug", "the-lighthouse");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_home_page_lists_the_three_newest_posts_of_its_writer(app: Application) -> laravel::Result<()> {
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    for (title, days) in [
+        ("Welcome", 9),
+        ("A new cover", 2),
+        ("The first book", 6),
+        ("On holiday", 4),
+    ] {
+        create!(Post::factory() {
+            writer: &writer,
+            title: title,
+            published_at: Some(laravel::now().minus(days.days()).timestamp()),
+        })
+        .await?;
+    }
+    create!(Post::factory() { writer: &writer, title: "Loose notes" }).await?;
+    create!(Post::factory() {
+        title: "From someone else",
+        published_at: Some(laravel::now().minus(1.day()).timestamp()),
+    })
+    .await?;
+    let mut settings = SiteSettings::current().await?;
+    update!(settings {
+        primary_writer: &writer
+    })
+    .await?;
+
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("posts", 3)
+        .equals("posts.0.title", "A new cover")
+        .equals("posts.0.slug", "a-new-cover")
+        .equals("posts.1.title", "On holiday")
+        .equals("posts.2.title", "The first book");
 
     Ok(())
 }
