@@ -114,17 +114,3 @@ pub async fn options(writer_id: u64) -> laravel::Result<Vec<Value>> {
         .map(|tier| json!({ "id": tier.id, "name": tier.name }))
         .collect())
 }
-
-/// The tiers of a writer to pick from in a form, from the lowest to the highest.
-pub async fn options(writer_id: u64) -> laravel::Result<Vec<Value>> {
-    let tiers = Tier::query()
-        .filter(Tier::writer_id.eq(writer_id))
-        .order_by(Tier::level)
-        .get()
-        .await?;
-
-    Ok(tiers
-        .iter()
-        .map(|tier| json!({ "id": tier.id, "name": tier.name }))
-        .collect())
-}
