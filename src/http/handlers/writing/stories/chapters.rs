@@ -3,7 +3,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::InvalidInput;
 use serde_json::json;
 
 use crate::http::handlers::writing::stories;
@@ -23,25 +22,6 @@ pub struct WriteChapter {
     publish_at: Option<Timestamp>,
 }
 
-impl WriteChapter {
-    /// A chapter that is already out keeps the moment it came out.
-    fn published_at(&self, current: Option<Timestamp>) -> laravel::Result<Option<Timestamp>> {
-        match (self.state, self.publish_at) {
-            (PublishState::Draft, _) => Ok(None),
-            (PublishState::Published, _) => Ok(current
-                .filter(Dates::is_past)
-                .or_else(|| Some(laravel::now().timestamp()))),
-            (PublishState::Scheduled, Some(at)) if at.is_future() => Ok(Some(at)),
-            (PublishState::Scheduled, _) => {
-                let mut errors = InvalidInput::new();
-                errors.add("publish_at", "Pick a time that is still to come.");
-
-                Err(errors.into())
-            }
-        }
-    }
-}
-
 pub async fn create(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
     user.authorize(StoryPolicy::update, &story).await?;
 
@@ -54,7 +34,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, story: Story) -> l
 }
 
 pub async fn store(story: Story, Valid(form): Valid<WriteChapter>) -> laravel::Result<Redirect> {
-    let published_at = form.published_at(None)?;
+    let published_at = form.state.moment(form.publish_at, None)?;
 
     create!(story.chapters() {
         position: story.next_chapter_position().await?,
@@ -88,7 +68,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, chapte
 }
 
 pub async fn update(story: Story, mut chapter: Chapter, Valid(form): Valid<WriteChapter>) -> laravel::Result<Redirect> {
-    let published_at = form.published_at(chapter.published_at)?;
+    let published_at = form.state.moment(form.publish_at, chapter.published_at)?;
 
     update!(chapter {
         title: form.title,
