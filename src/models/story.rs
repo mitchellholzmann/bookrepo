@@ -1,12 +1,12 @@
 use laravel::auth::policy;
-use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{User, Writer};
+use crate::models::{Chapter, User, Writer};
 
 #[model(hooks)]
 pub struct Story {
@@ -22,6 +22,8 @@ pub struct Story {
 
     #[belongs_to]
     pub writer: BelongsTo<Writer>,
+    #[has_many]
+    pub chapters: HasMany<Chapter>,
 }
 
 impl Story {
@@ -34,6 +36,12 @@ impl Story {
         SlugOptions::create(Self::slug)
             .generate_slugs_from(Self::title)
             .do_not_generate_slugs_on_update()
+    }
+
+    pub async fn next_chapter_position(&self) -> laravel::Result<i32> {
+        let last = self.chapters().max(Chapter::position).await?;
+
+        Ok(last.unwrap_or(0) + 1)
     }
 
     pub fn covers() -> Collection {
