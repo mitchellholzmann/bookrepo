@@ -8,7 +8,7 @@ use spatie_medialibrary::MediaLibrary;
 use crate::config::mail::Smtp;
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::jobs::SyncMembership;
+use crate::jobs::{RecordPayment, SyncMembership};
 use crate::mail::smtp::SmtpTransport;
 use crate::models::{Story, User, Writer};
 use crate::routes;
@@ -34,7 +34,11 @@ pub fn configure() -> ApplicationBuilder {
             config.section_mut::<spatie_laravel_stripe_webhooks::Config>().jobs = ProcessStripeWebhookJob::default()
                 .job("customer.subscription.created", sync_membership())
                 .job("customer.subscription.updated", sync_membership())
-                .job("customer.subscription.deleted", sync_membership());
+                .job("customer.subscription.deleted", sync_membership())
+                .job(
+                    "invoice.paid",
+                    QueuedJob::new(|webhook_call| RecordPayment { webhook_call }),
+                );
         })
         .with_services(|app| {
             app.singleton(async |app| {

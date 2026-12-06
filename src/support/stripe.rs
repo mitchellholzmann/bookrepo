@@ -108,6 +108,44 @@ pub struct Price {
     pub currency: String,
 }
 
+/// What Stripe charges a customer in one go, such as a month of a membership.
+#[derive(Deserialize)]
+pub struct Invoice {
+    pub id: String,
+    pub number: Option<String>,
+    pub currency: String,
+    pub amount_paid: u32,
+    #[serde(default)]
+    pub status_transitions: StatusTransitions,
+    #[serde(default)]
+    pub parent: Option<InvoiceParent>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct StatusTransitions {
+    pub paid_at: Option<i64>,
+}
+
+/// What an invoice was made for.
+#[derive(Deserialize)]
+pub struct InvoiceParent {
+    pub subscription_details: Option<SubscriptionDetails>,
+}
+
+#[derive(Deserialize)]
+pub struct SubscriptionDetails {
+    pub subscription: String,
+}
+
+impl Invoice {
+    /// The id of the subscription this invoice is for, when it is for one.
+    pub fn subscription(&self) -> Option<&str> {
+        let details = self.parent.as_ref()?.subscription_details.as_ref()?;
+
+        Some(&details.subscription)
+    }
+}
+
 /// A tier at the price a member pays for it every month.
 pub struct Offer<'a> {
     pub tier_id: u64,

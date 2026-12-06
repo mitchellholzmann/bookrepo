@@ -1,6 +1,7 @@
 mod access_grant;
 mod chapter;
 mod membership;
+mod payment;
 mod post;
 mod publish_state;
 mod release;
@@ -14,6 +15,7 @@ mod writer;
 pub use access_grant::{AccessGrant, AccessGrantFactory};
 pub use chapter::{Chapter, ChapterAccess, ChapterFactory, ChapterLine};
 pub use membership::{Membership, MembershipFactory, MembershipPolicy, MembershipState};
+pub use payment::{Payment, PaymentFactory, PaymentLine, PaymentPolicy};
 pub use post::{Post, PostFactory, PostLine, PostPolicy};
 pub use publish_state::PublishState;
 pub use release::{Audience, ListedChapter, Lock, ReleaseMode, TierWait};

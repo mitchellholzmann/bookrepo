@@ -1,0 +1,149 @@
+use laravel::auth::policy;
+use laravel::db::{self, Builder, col};
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::models::{Membership, User, Writer};
+use crate::support::stripe::{self, Invoice};
+
+/// Money that a reader paid and that Stripe collected. A payment is written once and never changed.
+#[model]
+pub struct Payment {
+    pub id: u64,
+    pub user_id: u64,
+    /// The writer the money is for.
+    pub writer_id: u64,
+    pub membership_id: u64,
+    pub amount: u32,
+    pub currency: String,
+    pub stripe_invoice_id: String,
+    /// The number Stripe prints on the invoice and the receipt.
+    pub number: Option<String>,
+    pub paid_at: Timestamp,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub user: BelongsTo<User>,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+    #[belongs_to]
+    pub membership: BelongsTo<Membership>,
+}
+
+impl Payment {
+    /// Writes down an invoice of a membership that Stripe reports as paid. Gives the payment back
+    /// the first time only, and nothing for an invoice without money or one this site has no part in.
+    pub async fn record(invoice: &Invoice) -> laravel::Result<Option<Self>> {
+        let Some(subscription) = invoice.subscription() else {
+            return Ok(None);
+        };
+        if invoice.amount_paid == 0 {
+            return Ok(None);
+        }
+        let Some(membership) = Self::membership_of(subscription).await? else {
+            return Ok(None);
+        };
+
+        let paid_at = match invoice.status_transitions.paid_at {
+            Some(moment) => Timestamp::from_second(moment)?,
+            None => laravel::now().timestamp(),
+        };
+
+        let payment = Self::first_or_create(
+            Self::stripe_invoice_id.eq(&invoice.id),
+            create!(Payment {
+                user_id: membership.user_id,
+                writer_id: membership.tier.writer_id,
+                membership_id: membership.id,
+                amount: invoice.amount_paid,
+                currency: &invoice.currency,
+                number: invoice.number.clone(),
+                paid_at: paid_at,
+                ..
+            }),
+        )
+        .found_or_created()
+        .await?;
+
+        Ok(match payment {
+            FoundOrCreated::Created(payment) => Some(payment),
+            FoundOrCreated::Found(_) => None,
+        })
+    }
+
+    /// Stripe can report a payment before it reports the subscription the payment is for.
+    /// The membership is then taken over from Stripe first.
+    async fn membership_of(subscription: &str) -> laravel::Result<Option<Membership>> {
+        let known = || {
+            Membership::query()
+                .filter(Membership::stripe_subscription_id.eq(subscription))
+                .with(Membership::tier)
+                .first()
+        };
+
+        if let Some(membership) = known().await? {
+            return Ok(Some(membership));
+        }
+
+        Membership::sync(&stripe::subscription(subscription).await?).await?;
+
+        known().await
+    }
+}
+
+/// A payment as a line in the list a reader sees.
+#[derive(db::FromRow, Serialize)]
+pub struct PaymentLine {
+    pub id: u64,
+    pub amount: u32,
+    pub currency: String,
+    pub paid_at: Timestamp,
+    /// The pen name of the writer the money went to.
+    pub writer: String,
+}
+
+impl PaymentLine {
+    /// The payments of a reader, newest first.
+    pub fn of(user: &User) -> Builder {
+        db::table("payments")
+            .join("writers", col("writers.id").eq(col("payments.writer_id")))
+            .select([
+                "payments.id",
+                "payments.amount",
+                "payments.currency",
+                "payments.paid_at",
+                "writers.pen_name as writer",
+            ])
+            .filter(col("payments.user_id").eq(user.id))
+            .order_by(col("payments.paid_at").desc())
+            .order_by(col("payments.id").desc())
+    }
+}
+
+pub struct PaymentPolicy;
+
+#[policy]
+impl PaymentPolicy {
+    pub async fn view(user: &User, payment: &Payment) -> laravel::Result<bool> {
+        Ok(payment.user_id == user.id)
+    }
+}
+
+#[factory(Payment)]
+pub struct PaymentFactory;
+
+impl PaymentFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Payment> {
+        create!(Payment {
+            user: User::factory(),
+            writer: Writer::factory(),
+            membership: Membership::factory(),
+            amount: 500_u32,
+            currency: "usd",
+            stripe_invoice_id: format!("in_{}", fake.uuid()),
+            paid_at: laravel::now().timestamp(),
+        })
+    }
+}

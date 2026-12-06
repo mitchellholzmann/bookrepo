@@ -3,9 +3,10 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 
 const SECRET: &str = "whsec_test";
-const BODY: &str = r#"{"id":"evt_test","type":"invoice.paid","data":{"object":{"id":"in_test"}}}"#;
+/// An event this site does nothing with, so that only receiving it is tested.
+const BODY: &str = r#"{"id":"evt_test","type":"charge.succeeded","data":{"object":{"id":"ch_test"}}}"#;
 /// What Stripe would send along with the body above: the HMAC-SHA256 of `1700000000.` and the body, keyed with the secret.
-const SIGNATURE: &str = "t=1700000000,v1=25e684c9e7a8d628ec3bb4190a2fa1fbcb2b943298a10d16b366f5aad5895459";
+const SIGNATURE: &str = "t=1700000000,v1=84db0ee102048df1409ffe7a95ffc563c9b7ab8eb77e4f49a772a72b5ba02aeb";
 
 fn with_a_signing_secret() -> Application {
     app::testing::configure()
@@ -67,7 +68,7 @@ async fn an_event_with_a_wrong_signature_is_refused(app: Application) -> laravel
     app.post("/api/stripe/webhook")
         .header("Stripe-Signature", SIGNATURE)
         .header("content-type", "application/json")
-        .body(BODY.replace("in_test", "in_other"))
+        .body(BODY.replace("ch_test", "ch_other"))
         .await
         .assert_status(400);
     app.post("/api/stripe/webhook")
