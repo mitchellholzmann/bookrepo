@@ -1,11 +1,14 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::model::Model;
 use laravel::{Application, inertia, model};
+use spatie_laravel_stripe_webhooks::ProcessStripeWebhookJob;
+use spatie_laravel_stripe_webhooks::webhook_client::QueuedJob;
 use spatie_medialibrary::MediaLibrary;
 
 use crate::config::mail::Smtp;
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::jobs::SyncMembership;
 use crate::mail::smtp::SmtpTransport;
 use crate::models::{Story, User, Writer};
 use crate::routes;
@@ -26,6 +29,12 @@ pub fn configure() -> ApplicationBuilder {
             // Files of replaced and removed media are cleaned up by a queued
             // job. Keeping it on the default queue lets one worker do all work.
             config.section_mut::<spatie_medialibrary::Config>().queue_name = "default".into();
+
+            let sync_membership = || QueuedJob::new(|webhook_call| SyncMembership { webhook_call });
+            config.section_mut::<spatie_laravel_stripe_webhooks::Config>().jobs = ProcessStripeWebhookJob::default()
+                .job("customer.subscription.created", sync_membership())
+                .job("customer.subscription.updated", sync_membership())
+                .job("customer.subscription.deleted", sync_membership());
         })
         .with_services(|app| {
             app.singleton(async |app| {

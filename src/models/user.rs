@@ -4,7 +4,7 @@ use laravel::mail::Address;
 use laravel::model::{BelongsToMany, Faker, HasMany, HasOne, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{AccessGrant, Story, Tier, Writer};
+use crate::models::{AccessGrant, Membership, Story, Tier, Writer};
 
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
@@ -17,6 +17,8 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[serde(skip)]
+    pub stripe_customer_id: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -26,6 +28,8 @@ pub struct User {
     pub followed_stories: BelongsToMany<Story>,
     #[has_many]
     pub access_grants: HasMany<AccessGrant>,
+    #[has_many]
+    pub memberships: HasMany<Membership>,
 }
 
 impl User {

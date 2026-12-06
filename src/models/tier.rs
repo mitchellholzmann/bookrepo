@@ -2,7 +2,7 @@ use laravel::auth::policy;
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{AccessGrant, User, Writer};
+use crate::models::{AccessGrant, Membership, User, Writer};
 
 /// A level of support that a writer offers to readers.
 #[model]
@@ -16,6 +16,7 @@ pub struct Tier {
     /// What a month costs, in cents. A tier without a price is only given by hand.
     pub price: Option<u32>,
     pub currency: Option<String>,
+    pub stripe_product_id: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -23,6 +24,8 @@ pub struct Tier {
     pub writer: BelongsTo<Writer>,
     #[has_many]
     pub access_grants: HasMany<AccessGrant>,
+    #[has_many]
+    pub memberships: HasMany<Membership>,
 }
 
 impl Tier {
