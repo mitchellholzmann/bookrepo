@@ -1,37 +1,96 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Bookrepo
 
-## About Laravel
+> [!NOTE]
+> This is a test project and my first try at building something with Laravel for Rust. I am learning the framework as I go, so expect rough edges, unfinished parts and changes that break things. It is not ready to run a real site on.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+Bookrepo is a website for writers. A writer publishes stories chapter by chapter, next to blog posts, and readers can support them with money.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+You run it yourself. One installation serves one writer or one group of writers, on its own domain and with its own database. There is no hosted version.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Where it stands
 
-## Learning Laravel
+Only the groundwork is there so far: accounts and a public writer profile. Publishing stories and taking payments are not built yet.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+What works today:
 
-## Code of Conduct
+- Signing up, logging in and out, verifying an email address and resetting a forgotten password
+- Admin and writer roles
+- A writer profile with a pen name, a bio and an avatar, shown on its own public page
+- A home page that presents the site's writer
+- A `setup` command that creates the first admin and the first writer
+- Sending email over SMTP or through Resend
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+What I want to add, roughly in this order:
 
-## Security Vulnerabilities
+- Stories, chapters and blog posts, with an editor to write them in
+- Pages for reading, following a story and getting an email when a new chapter is out
+- Early access, so supporters can read new chapters before everyone else
+- Memberships, one-off donations and buying a single chapter or story, paid through Stripe
+- Chapter goals, where readers fund an extra chapter together
+- Finished stories as EPUB books
+- Linking a membership on Patreon or a similar platform to an account here
+- Discord roles for supporters
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+Nothing in the second list exists yet, and the list may change.
+
+## Built with
+
+- [Laravel for Rust](https://laravel.com/rust/docs) on the server
+- MySQL as the database
+- [Inertia](https://inertiajs.com) with React and TypeScript for the pages
+- [Tailwind CSS](https://tailwindcss.com) for styling
 
 ## Installing
 
-See [INSTALL.md](INSTALL.md) for how to build, configure and run your own installation.
+See [INSTALL.md](INSTALL.md) for how to build, configure and run your own installation, and how to upgrade it.
+
+## Developing
+
+You need [Rust](https://rustup.rs) 1.99 or newer, [Node.js](https://nodejs.org) 22.18, 24.11 or newer, and MySQL 9 running on your machine.
+
+Get the source and copy the example settings:
+
+```shell
+git clone https://github.com/mitchellholzmann/bookrepo.git
+cd bookrepo
+cp .env.example .env
+```
+
+The example settings expect MySQL at `127.0.0.1` with the user `root` and no password. Change `DATABASE_URL` in `.env` if yours is different. Then:
+
+```shell
+cargo run -- key:generate
+cargo run -- migrate
+cargo run -- db:seed
+npm install
+npm run dev
+```
+
+`npm run dev` starts the website, the queue worker and the asset server together, and restarts them when the code changes. The site is at `http://localhost:8000`.
+
+`db:seed` creates one account that is both admin and writer, so there is something to look at. Its email address is in `database/seeders/mod.rs` and its password in the user factory in `src/models/user.rs`.
+
+Emails are written to the log unless you change `MAIL_MAILER`. The install guide explains how to catch them in a tool such as Mailpit and read them in your browser.
+
+### Checks
+
+Run these before you send a change. The same checks run on every pull request.
+
+```shell
+cargo fmt
+cargo clippy --all-targets
+cargo test
+npm run types:check
+npm run check
+```
+
+The tests need the MySQL server from `DATABASE_URL`. Each test works on its own copy of the database, so your development data is left alone.
+
+## Contributing
+
+This is a personal test project, so I may be slow to answer. Bug reports and ideas are welcome as issues.
+
+If you send a pull request, sign off your commits with `git commit -s`. With that line you state that you wrote the change, or otherwise have the right to submit it, under the project's license.
 
 ## License
 
