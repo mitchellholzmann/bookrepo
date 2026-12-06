@@ -10,6 +10,8 @@ use crate::config::payments::Payments;
 use crate::config::services::Stripe;
 use crate::models::{Book, Chapter, Role, Story, StoryPolicy, User, Writer};
 
+pub mod file;
+
 /// The books of a writer that readers can buy, as shown in a list on a public page.
 /// None while the site takes no payments.
 pub async fn cards_of(writer: &Writer, stripe: &Stripe, payments: &Payments) -> laravel::Result<Vec<Value>> {
@@ -55,7 +57,14 @@ async fn cards(books: Vec<Book>, stripe: &Stripe, payments: &Payments) -> larave
     Ok(cards)
 }
 
-/// The page of a book. Readers see a book that can be bought. Its writer also sees it before that.
+/// Whether someone gets the file of a book: a reader who bought it, the writer of its story or an admin.
+pub async fn gets_file(user: &User, story: &Story, book: &Book) -> laravel::Result<bool> {
+    Ok(book.is_owned_by(user).await?
+        || user.can(StoryPolicy::update, story).await?
+        || user.has_role(Role::Admin).await?)
+}
+
+/// The page of a book. Readers see a book that can be bought, and one they have. Its writer also sees it before that.
 pub async fn show(
     auth: Auth<User>,
     stripe: Section<Stripe>,
@@ -66,14 +75,17 @@ pub async fn show(
     let chapters = book.chapters_out().await?.get().await?;
     let for_sale = stripe.is_set() && book.on_sale && !chapters.is_empty();
 
-    if !for_sale {
-        let Some(user) = auth.user().await? else {
-            return Err(laravel::abort(404));
-        };
-        let sees_it_early = user.can(StoryPolicy::update, &story).await? || user.has_role(Role::Admin).await?;
+    let user = auth.user().await?;
+    let owned = match &user {
+        Some(user) => book.is_owned_by(user).await?,
+        None => false,
+    };
+    let download = match &user {
+        Some(user) => gets_file(user, &story, &book).await?,
+        None => false,
+    };
 
-        laravel::abort_unless(sees_it_early, 404)?;
-    }
+    laravel::abort_unless(for_sale || download, 404)?;
 
     let writer = story.writer().first_or_fail().await?;
 
@@ -93,6 +105,8 @@ pub async fn show(
             chapters => chapters.iter().map(chapter_line).collect::<Vec<_>>(),
             currency => payments.currency(),
             for_sale,
+            owned,
+            download,
         },
     ))
 }

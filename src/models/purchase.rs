@@ -207,6 +207,16 @@ impl Book {
     pub async fn is_bought(&self) -> laravel::Result<bool> {
         Purchase::query().filter(Purchase::book_id.eq(self.id)).exists().await
     }
+
+    /// Whether this reader bought the book and still has it.
+    pub async fn is_owned_by(&self, reader: &User) -> laravel::Result<bool> {
+        Purchase::query()
+            .filter(Purchase::book_id.eq(self.id))
+            .filter(Purchase::user_id.eq(reader.id))
+            .filter(Purchase::refunded_at.is_null())
+            .exists()
+            .await
+    }
 }
 
 /// What a reader bought of one story: all of it, some of its chapters, or books of it.

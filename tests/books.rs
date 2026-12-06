@@ -72,6 +72,8 @@ async fn anyone_sees_the_page_of_a_book_that_is_on_sale(app: Application) -> lar
         .equals("writer.pen_name", "Ada Quill")
         .equals("currency", "eur")
         .equals("for_sale", true)
+        .equals("owned", false)
+        .equals("download", false)
         .has_count("chapters", 2)
         .equals("chapters.0.id", chapters[1].id)
         .equals("chapters.0.title", "The lamp")

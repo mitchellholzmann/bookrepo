@@ -105,6 +105,10 @@ pub fn routes(route: &mut Router) {
             )
             .scope_bindings();
 
+        route
+            .get("/stories/{story:slug}/books/{book}/file", stories::books::file::show)
+            .scope_bindings();
+
         route.get("/tiers/{tier}/membership/create", tiers::membership::create);
         route.get("/tiers/{tier}/membership", tiers::membership::show);
         route.get("/support", support::index);

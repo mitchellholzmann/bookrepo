@@ -160,3 +160,95 @@ async fn a_writer_cannot_delete_a_book_that_readers_bought(app: Application) -> 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn whoever_has_a_book_downloads_it_as_often_as_they_like(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let (reader, _) = owner_of(&book).await?;
+    let file = format!("/stories/the-lighthouse/books/{}/file", book.id);
+
+    for _ in 0..2 {
+        let response = app.get(&file).acting_as(&reader).await;
+
+        response
+            .assert_ok()
+            .assert_download("the-lighthouse-part-two.epub")
+            .assert_header("content-type", "application/epub+zip");
+        assert!(response.text().contains("mimetypeapplication/epub+zip"));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_file_of_a_book_is_only_for_whoever_has_it(app: Application) -> laravel::Result<()> {
+    let (user, book, _) = book().await?;
+    let (returned, mut purchase) = owner_of(&book).await?;
+    let other = User::factory().create().await?;
+    let admin = User::factory().create().await?;
+    admin.assign_role(Role::Admin).await?;
+    let (of_another_book, _) = owner_of(&create!(Book::factory() { story_id: book.story_id }).await?).await?;
+    let file = format!("/stories/the-lighthouse/books/{}/file", book.id);
+
+    purchase.take_back().await?;
+
+    app.get(&file).await.assert_redirect_to("/login");
+
+    for reader in [&returned, &other, &of_another_book] {
+        app.get(&file).acting_as(reader).await.assert_forbidden();
+    }
+    for reader in [&user, &admin] {
+        app.get(&file).acting_as(reader).await.assert_ok();
+    }
+
+    // A book is only found with its own story.
+    let elsewhere = Story::factory().create().await?;
+
+    app.get(format!(
+        "/stories/{}/books/{}/file",
+        elsewhere.slug.unwrap_or_default(),
+        book.id
+    ))
+    .acting_as(&user)
+    .await
+    .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_of_a_book_offers_the_file_to_whoever_has_it(app: Application) -> laravel::Result<()> {
+    let (user, mut book, _) = book().await?;
+    let (reader, _) = owner_of(&book).await?;
+    let other = User::factory().create().await?;
+    let page = format!("/stories/the-lighthouse/books/{}", book.id);
+
+    // The site takes no payments here, so the book is not for sale.
+    app.get(&page)
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .component("stories/books/Show")
+        .equals("for_sale", false)
+        .equals("owned", true)
+        .equals("download", true);
+    app.get(&page)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("owned", false)
+        .equals("download", true);
+    app.get(&page).acting_as(&other).await.assert_not_found();
+    app.get(&page).await.assert_not_found();
+
+    // A reader keeps a book that its writer no longer sells.
+    laravel::model::update!(book { on_sale: false }).await?;
+
+    app.get(&page)
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("owned", true);
+
+    Ok(())
+}
