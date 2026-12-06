@@ -1,12 +1,13 @@
 import { Form, Link } from '@inertiajs/react';
 
 import Field from '../../../components/Field';
+import PostReadersField, { type TierOption } from '../../../components/PostReadersField';
 import PublishFields from '../../../components/PublishFields';
 import RichTextEditor from '../../../components/RichTextEditor';
 import SubmitButton from '../../../components/SubmitButton';
 import AppLayout from '../../../layouts/AppLayout';
 
-export default function Create() {
+export default function Create({ tiers }: { tiers: TierOption[] }) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -21,6 +22,7 @@ export default function Create() {
                         <Field label="Title" name="title" maxLength={255} required error={errors.title} />
                         <RichTextEditor label="Text" name="body" error={errors.body} />
                         <PublishFields errors={errors} />
+                        <PostReadersField tiers={tiers} error={errors.minimum_tier_id} />
                         <SubmitButton processing={processing}>Add post</SubmitButton>
                     </>
                 )}

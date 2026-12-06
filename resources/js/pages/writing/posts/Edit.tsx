@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 
 import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
+import PostReadersField, { type TierOption } from '../../../components/PostReadersField';
 import PublishFields from '../../../components/PublishFields';
 import RichTextEditor from '../../../components/RichTextEditor';
 import SubmitButton from '../../../components/SubmitButton';
@@ -15,10 +16,12 @@ interface Props {
         body: string;
         state: PublishState;
         published_at: string | null;
+        minimum_tier_id: number | null;
     };
+    tiers: TierOption[];
 }
 
-export default function Edit({ post }: Props) {
+export default function Edit({ post, tiers }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -40,6 +43,11 @@ export default function Edit({ post }: Props) {
                         />
                         <RichTextEditor label="Text" name="body" defaultValue={post.body} error={errors.body} />
                         <PublishFields state={post.state} publishedAt={post.published_at} errors={errors} />
+                        <PostReadersField
+                            minimumTierId={post.minimum_tier_id}
+                            tiers={tiers}
+                            error={errors.minimum_tier_id}
+                        />
                         <SubmitButton processing={processing}>Save</SubmitButton>
                     </>
                 )}

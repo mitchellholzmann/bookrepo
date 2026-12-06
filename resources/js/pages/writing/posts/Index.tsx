@@ -9,6 +9,7 @@ interface Props {
         title: string;
         state: PublishState;
         published_at: string | null;
+        minimum_tier: string | null;
     }[];
 }
 
@@ -38,6 +39,7 @@ export default function Index({ posts }: Props) {
                             </Link>
                             <span className="text-sm text-zinc-600">
                                 {publishStateLabel(post.state, post.published_at)}
+                                {post.minimum_tier && `, for the tier ${post.minimum_tier}`}
                             </span>
                         </li>
                     ))}

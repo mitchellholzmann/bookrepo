@@ -53,7 +53,7 @@ export default function Edit({ tier, in_use: inUse }: Props) {
                         Delete this tier
                     </h2>
                     <p className="text-sm text-zinc-600">
-                        This tier cannot be deleted while chapters are kept for it. Give those chapters other readers
+                        This tier cannot be deleted while chapters or posts are kept for it. Give those other readers
                         first.
                     </p>
                 </section>

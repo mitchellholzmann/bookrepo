@@ -27,13 +27,13 @@ What works today:
 - Tiers that a writer sets up, and a page to give a reader a tier by hand
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
+- Blog posts that are kept for readers with a tier
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Blog posts for supporters
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books

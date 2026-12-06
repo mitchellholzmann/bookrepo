@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{Chapter, Tier, TierPolicy, User};
+use crate::models::{Chapter, Post, Tier, TierPolicy, User};
 
 #[laravel::input(fills = Tier)]
 #[validate(authenticated)]
@@ -85,7 +85,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, tier: Tier) -> la
     user.authorize(TierPolicy::delete, &tier).await?;
 
     if in_use(&tier).await? {
-        invalid!(tier => "This tier cannot be deleted while chapters are kept for it.");
+        invalid!(tier => "This tier cannot be deleted while chapters or posts are kept for it.");
     }
 
     tier.delete().await?;
@@ -95,10 +95,24 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, tier: Tier) -> la
 
 /// Whether something is kept for this tier. Without the tier it would open to everyone.
 async fn in_use(tier: &Tier) -> laravel::Result<bool> {
-    Chapter::query()
-        .filter(Chapter::minimum_tier_id.eq(tier.id))
-        .exists()
-        .await
+    let chapters = Chapter::query().filter(Chapter::minimum_tier_id.eq(tier.id));
+    let posts = Post::query().filter(Post::minimum_tier_id.eq(tier.id));
+
+    Ok(chapters.exists().await? || posts.exists().await?)
+}
+
+/// The tiers of a writer to pick from in a form, from the lowest to the highest.
+pub async fn options(writer_id: u64) -> laravel::Result<Vec<Value>> {
+    let tiers = Tier::query()
+        .filter(Tier::writer_id.eq(writer_id))
+        .order_by(Tier::level)
+        .get()
+        .await?;
+
+    Ok(tiers
+        .iter()
+        .map(|tier| json!({ "id": tier.id, "name": tier.name }))
+        .collect())
 }
 
 /// The tiers of a writer to pick from in a form, from the lowest to the highest.
