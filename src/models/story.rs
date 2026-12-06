@@ -26,6 +26,10 @@ pub struct Story {
     /// How far readers without a tier stay behind the newest chapter, in days or chapters.
     #[default]
     pub public_wait: u32,
+    /// What a reader pays once to read one closed chapter for good, in cents. Empty when chapters are not sold.
+    pub chapter_price: Option<u32>,
+    /// What a reader pays once to read every chapter as soon as it is out, in cents. Empty when the story is not sold.
+    pub story_price: Option<u32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

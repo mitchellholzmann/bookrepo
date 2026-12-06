@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import Field from '../../../../components/Field';
 import SubmitButton from '../../../../components/SubmitButton';
 import AppLayout from '../../../../layouts/AppLayout';
+import { toAmountInput } from '../../../../lib/money';
 
 type Mode = 'open' | 'by_days' | 'by_chapters';
 
@@ -13,7 +14,12 @@ interface Props {
         title: string;
         mode: Mode;
         public_wait: number;
+        /** In cents. Empty when single chapters are not sold. */
+        chapter_price: number | null;
+        /** In cents. Empty when the whole story is not sold. */
+        story_price: number | null;
     };
+    currency: string;
     tiers: {
         id: number;
         name: string;
@@ -32,7 +38,7 @@ const units: Record<Exclude<Mode, 'open'>, { legend: string; hint: string }> = {
     },
 };
 
-export default function Edit({ story, tiers }: Props) {
+export default function Edit({ story, tiers, currency }: Props) {
     const [mode, setMode] = useState(story.mode);
 
     return (
@@ -114,6 +120,33 @@ export default function Edit({ story, tiers }: Props) {
                                         to let supporters read sooner.
                                     </p>
                                 )}
+                            </fieldset>
+                        )}
+                        {mode !== 'open' && (
+                            <fieldset className="flex flex-col gap-4">
+                                <legend className="mb-1 text-sm font-medium">Buying without a tier</legend>
+                                <p className="text-sm text-zinc-600">
+                                    A reader can also pay once and read for good. Leave a price empty for what you do
+                                    not sell. Chapters you keep for a tier are never sold.
+                                </p>
+                                <Field
+                                    label={`Price of one closed chapter in ${currency.toUpperCase()}`}
+                                    name="chapter_price"
+                                    defaultValue={toAmountInput(story.chapter_price)}
+                                    inputMode="decimal"
+                                    maxLength={10}
+                                    hint="A reader who pays this opens that one chapter at once and keeps it."
+                                    error={errors.chapter_price}
+                                />
+                                <Field
+                                    label={`Price of the whole story in ${currency.toUpperCase()}`}
+                                    name="story_price"
+                                    defaultValue={toAmountInput(story.story_price)}
+                                    inputMode="decimal"
+                                    maxLength={10}
+                                    hint="A reader who pays this reads every chapter as soon as it is out, also the chapters that are still to come."
+                                    error={errors.story_price}
+                                />
                             </fieldset>
                         )}
                         <SubmitButton processing={processing}>Save</SubmitButton>

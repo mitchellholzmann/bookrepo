@@ -1,3 +1,4 @@
+use laravel::config::Section;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
@@ -5,8 +6,12 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
+use crate::config::payments::Payments;
 use crate::http::handlers::writing::stories;
 use crate::models::{ReleaseMode, Story, StoryPolicy, User};
+use crate::support::money;
+
+const PRICE_HINT: &str = "Give a price between 1.00 and 9,999.99, such as 2 or 7.50.";
 
 #[laravel::input]
 #[validate(authorize(StoryPolicy::update, route("story")))]
@@ -17,6 +22,8 @@ pub struct EditRelease {
     #[serde(default)]
     #[validate(max_items(100))]
     tiers: Vec<EditTierWait>,
+    chapter_price: Option<String>,
+    story_price: Option<String>,
 }
 
 #[laravel::input]
@@ -27,7 +34,11 @@ pub struct EditTierWait {
     wait: Option<u32>,
 }
 
-pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
+pub async fn edit(
+    Authenticated(user): Authenticated<User>,
+    payments: Section<Payments>,
+    story: Story,
+) -> laravel::Result<Page> {
     user.authorize(StoryPolicy::update, &story).await?;
 
     let tiers = story.tier_waits().await?;
@@ -42,7 +53,10 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> lar
                 "title": story.title,
                 "mode": story.release_mode,
                 "public_wait": story.public_wait,
+                "chapter_price": story.chapter_price,
+                "story_price": story.story_price,
             }),
+            currency => payments.currency(),
             tiers => tiers
                 .iter()
                 .map(|tier| json!({ "id": tier.id, "name": tier.name, "wait": tier.wait }))
@@ -60,6 +74,13 @@ pub async fn update(mut story: Story, Valid(form): Valid<EditRelease>) -> larave
 
         return Ok(saved(&story));
     }
+
+    let Ok(chapter_price) = price(form.chapter_price.as_deref()) else {
+        invalid!(chapter_price => PRICE_HINT);
+    };
+    let Ok(story_price) = price(form.story_price.as_deref()) else {
+        invalid!(story_price => PRICE_HINT);
+    };
 
     let public_wait = form.public_wait.unwrap_or(0);
     let mut longest = public_wait;
@@ -82,7 +103,9 @@ pub async fn update(mut story: Story, Valid(form): Valid<EditRelease>) -> larave
 
     update!(story {
         release_mode: form.mode,
-        public_wait: public_wait
+        public_wait: public_wait,
+        chapter_price: chapter_price,
+        story_price: story_price
     })
     .await?;
     story.set_tier_waits(&waits).await?;
@@ -92,4 +115,9 @@ pub async fn update(mut story: Story, Valid(form): Valid<EditRelease>) -> larave
 
 fn saved(story: &Story) -> Redirect {
     redirect!(stories::show, story).with("status", "The early access of your story is saved.")
+}
+
+/// A price in cents from what a writer typed. Nothing typed means it is not sold.
+fn price(amount: Option<&str>) -> Result<Option<u32>, ()> {
+    amount.map(|amount| money::price(amount).ok_or(())).transpose()
 }

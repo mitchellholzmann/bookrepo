@@ -173,3 +173,94 @@ async fn a_writer_cannot_change_how_the_story_of_another_writer_opens(app: Appli
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_writer_sets_what_a_chapter_and_the_whole_story_cost(app: Application) -> laravel::Result<()> {
+    let (user, _, mut story) = story().await?;
+    let release = format!("/writing/stories/{}/release", story.id);
+
+    app.put(&release)
+        .acting_as(&user)
+        .json(json!({ "mode": "by_days", "public_wait": 7, "chapter_price": "1,50", "story_price": "25" }))
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}", story.id));
+
+    story.refresh().await?;
+
+    assert_eq!(story.chapter_price, Some(150));
+    assert_eq!(story.story_price, Some(2500));
+
+    app.get(format!("{release}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("story.chapter_price", 150)
+        .equals("story.story_price", 2500)
+        .equals("currency", "usd");
+
+    // A price that is left empty takes that off the shelf.
+    app.put(&release)
+        .acting_as(&user)
+        .json(json!({ "mode": "by_days", "public_wait": 7, "chapter_price": "", "story_price": "25" }))
+        .await
+        .assert_redirect();
+
+    story.refresh().await?;
+
+    assert_eq!(story.chapter_price, None);
+    assert_eq!(story.story_price, Some(2500));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_price_that_is_not_an_amount_the_site_takes_is_refused(app: Application) -> laravel::Result<()> {
+    let (user, _, mut story) = story().await?;
+    let release = format!("/writing/stories/{}/release", story.id);
+
+    app.put(&release)
+        .acting_as(&user)
+        .from(&format!("{release}/edit"))
+        .json(json!({ "mode": "by_days", "public_wait": 7, "chapter_price": "0.50", "story_price": "25" }))
+        .await
+        .assert_invalid(&["chapter_price"]);
+    app.put(&release)
+        .acting_as(&user)
+        .from(&format!("{release}/edit"))
+        .json(json!({ "mode": "by_days", "public_wait": 7, "chapter_price": "2", "story_price": "a lot" }))
+        .await
+        .assert_invalid(&["story_price"]);
+
+    story.refresh().await?;
+
+    assert_eq!(story.release_mode, ReleaseMode::Open);
+    assert_eq!(story.chapter_price, None);
+    assert_eq!(story.story_price, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn opening_a_story_to_everyone_keeps_the_prices_for_later(app: Application) -> laravel::Result<()> {
+    let (user, writer, _) = story().await?;
+    let mut story = create!(Story::factory() {
+        writer: &writer,
+        release_mode: ReleaseMode::ByDays,
+        chapter_price: Some(150u32),
+        story_price: Some(2500u32),
+    })
+    .await?;
+
+    app.put(format!("/writing/stories/{}/release", story.id))
+        .acting_as(&user)
+        .json(json!({ "mode": "open" }))
+        .await
+        .assert_redirect();
+
+    story.refresh().await?;
+
+    assert_eq!(story.chapter_price, Some(150));
+    assert_eq!(story.story_price, Some(2500));
+
+    Ok(())
+}
