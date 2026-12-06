@@ -10,6 +10,10 @@
     <p>The {{ paid }} you paid to {{ writer }} on {{ paid_at|date("%-d %B %Y") }} is given back to you.</p>
     {%- endif %}
 
+    {% if why -%}
+    <p>{{ why }}</p>
+    {%- endif %}
+
     {% call mail.panel() %}
         <strong>{{ amount }}</strong><br>
         Refunded on {{ refunded_at|date("%-d %B %Y") }}<br>

@@ -196,6 +196,8 @@ pub struct PaymentRefunded {
     /// What was paid for, as a line next to the amount.
     pub line: String,
     pub refunded_at: Timestamp,
+    /// Why the money goes back, when the site knows.
+    pub why: Option<String>,
     /// What the person who paid no longer has now that all of the money went back.
     pub loss: Option<String>,
     /// Only for someone with an account.
@@ -207,6 +209,12 @@ impl PaymentRefunded {
         let writer = payment.writer().first_or_fail().await?.pen_name;
         let line = PaidFor::of(payment, &writer).await?.line;
         let all_went_back = payment.refunded().await? >= payment.amount;
+        let why = refund.goal().first().await?.map(|goal| {
+            format!(
+                "{writer} cancelled the chapter goal {}, so what you gave for it comes back.",
+                goal.title
+            )
+        });
 
         let loss = if !all_went_back {
             None
@@ -234,6 +242,7 @@ impl PaymentRefunded {
             partly: refund.amount < payment.amount,
             line,
             refunded_at: refund.refunded_at,
+            why,
             loss,
             payments_url: payments_url_for(payment)?,
         })

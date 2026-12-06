@@ -232,9 +232,12 @@ async fn cancelling_a_goal_gives_back_what_readers_gave_for_it(app: Application)
     mail.assert_queued_times::<PaymentRefunded>(2);
     mail.assert_queued_where::<PaymentRefunded>(|queued| {
         queued.has_to(&first.email)
-            && queued
-                .html()
-                .is_some_and(|html| html.contains("The EUR 10.00 you paid to Ada Quill on"))
+            && queued.html().is_some_and(|html| {
+                html.contains("The EUR 10.00 you paid to Ada Quill on")
+                    && html.contains(
+                        "Ada Quill cancelled the chapter goal An extra chapter, so what you gave for it comes back.",
+                    )
+            })
     });
 
     app.get(format!("/writing/stories/{}/goals", story.id))
@@ -281,6 +284,7 @@ async fn only_the_part_for_the_cancelled_goal_goes_back(app: Application) -> lar
     mail.assert_queued_where::<PaymentRefunded>(|queued| {
         queued.html().is_some_and(|html| {
             html.contains("EUR 10.00 of the EUR 12.00 you paid to Ada Quill on")
+                && html.contains("cancelled the chapter goal An extra chapter")
                 && !html.contains("With the money back")
         })
     });
