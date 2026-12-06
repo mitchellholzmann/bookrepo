@@ -10,11 +10,17 @@ interface Supporter {
     tier: string;
     ends_at: string | null;
     ended: boolean;
+    /** The reader pays for the tier with a membership. */
+    paid: boolean;
 }
 
 function period(supporter: Supporter) {
     if (!supporter.ends_at) {
         return 'without an end date';
+    }
+
+    if (supporter.paid) {
+        return supporter.ended ? `membership ended on ${formatDate(supporter.ends_at)}` : 'paying member';
     }
 
     return `${supporter.ended ? 'ended on' : 'until'} ${formatDate(supporter.ends_at)}`;
@@ -33,7 +39,8 @@ export default function Index({ supporters }: { supporters: Supporter[] }) {
                 </Link>
             </div>
             <p className="max-w-xl text-zinc-600">
-                The readers you gave a tier to. To change the tier or the end date of a reader, give them a tier again.
+                The readers who have a tier, because they pay for it or because you gave it to them. To change the tier
+                or the end date of a reader you gave a tier to, give them a tier again.
             </p>
             {supporters.length === 0 ? (
                 <p className="text-zinc-600">No reader has a tier yet.</p>
@@ -48,23 +55,25 @@ export default function Index({ supporters }: { supporters: Supporter[] }) {
                                     {supporter.tier}, {period(supporter)}
                                 </span>
                             </div>
-                            <Form
-                                action={`/writing/supporters/${supporter.id}`}
-                                method="delete"
-                                options={{ preserveScroll: true }}
-                                className="shrink-0"
-                            >
-                                {({ processing }) => (
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="cursor-pointer text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900 disabled:opacity-60"
-                                    >
-                                        Take away
-                                        <span className="sr-only">: the tier of {supporter.name}</span>
-                                    </button>
-                                )}
-                            </Form>
+                            {!supporter.paid && (
+                                <Form
+                                    action={`/writing/supporters/${supporter.id}`}
+                                    method="delete"
+                                    options={{ preserveScroll: true }}
+                                    className="shrink-0"
+                                >
+                                    {({ processing }) => (
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="cursor-pointer text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900 disabled:opacity-60"
+                                        >
+                                            Take away
+                                            <span className="sr-only">: the tier of {supporter.name}</span>
+                                        </button>
+                                    )}
+                                </Form>
+                            )}
                         </li>
                     ))}
                 </ul>

@@ -1,8 +1,9 @@
-use app::models::{AccessGrant, Membership, Tier, User, Writer};
+use app::models::{AccessGrant, Membership, Role, Tier, User, Writer};
 use laravel::http::client;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use spatie_permission::HasRoles;
 
 fn taking_payments() -> Application {
     app::testing::configure()
@@ -299,6 +300,84 @@ async fn a_checkout_that_is_not_finished_or_not_the_readers_own_gives_nothing(ap
     http.assert_sent_count(3);
 
     app.assert_database_empty("memberships").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tier_that_is_paid_for_is_not_replaced_or_taken_away_by_hand(app: Application) -> laravel::Result<()> {
+    let (writer, tier, reader) = tier_and_reader().await?;
+    let owner = writer.user().first_or_fail().await?;
+    owner.assign_role(Role::Writer).await?;
+    let lower = create!(Tier::factory() { writer: &writer, name: "Reader", level: 1 }).await?;
+    let membership = create!(Membership::factory() { user: &reader, tier: &tier }).await?;
+    let paid = create!(AccessGrant::factory() {
+        user: &reader,
+        tier: &tier,
+        membership_id: Some(membership.id),
+        ends_at: Some(laravel::now().plus(20.days()).timestamp()),
+    })
+    .await?;
+
+    app.post("/writing/supporters")
+        .acting_as(&owner)
+        .form([("email", "ben@example.com"), ("tier_id", &lower.id.to_string())])
+        .await
+        .assert_redirect();
+    app.delete(format!("/writing/supporters/{}", paid.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+
+    app.assert_model_exists(&paid).await;
+    app.assert_database_count("access_grants", 2).await;
+    app.get("/writing/supporters")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .has_count("supporters", 2)
+        .equals("supporters.0.paid", false)
+        .equals("supporters.1.paid", true);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_tier_that_readers_paid_for_stays_and_takes_its_new_name_to_stripe(app: Application) -> laravel::Result<()> {
+    let (writer, mut tier, reader) = tier_and_reader().await?;
+    let owner = writer.user().first_or_fail().await?;
+    owner.assign_role(Role::Writer).await?;
+    update!(tier {
+        stripe_product_id: Some("prod_test".to_string())
+    })
+    .await?;
+    create!(Membership::factory() { user: &reader, tier: &tier, status: "canceled" }).await?;
+    let http = client::fake()
+        .with("api.stripe.com/v1/products/prod_test", json!({ "id": "prod_test" }))
+        .prevent_stray_requests();
+
+    app.delete(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&owner)
+        .from(&format!("/writing/tiers/{}/edit", tier.id))
+        .await
+        .assert_invalid(&["tier"]);
+    app.assert_model_exists(&tier).await;
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&owner)
+        .form([("name", "Keeper of the light"), ("price", "7.50")])
+        .await
+        .assert_redirect();
+    http.assert_sent(|request| {
+        request.url().ends_with("/v1/products/prod_test") && body(request).contains("name=Keeper+of+the+light")
+    });
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&owner)
+        .form([("name", "Keeper of the light"), ("price", "9")])
+        .await
+        .assert_redirect();
+    http.assert_sent_count(1);
 
     Ok(())
 }

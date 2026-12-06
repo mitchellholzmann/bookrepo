@@ -43,6 +43,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                         "tier": grant.tier.name,
                         "ends_at": grant.ends_at,
                         "ended": grant.has_ended(),
+                        "paid": grant.membership_id.is_some(),
                     })
                 })
                 .collect::<Vec<_>>(),
@@ -83,10 +84,11 @@ pub async fn store(
         invalid!(ends_at => "Pick a day that is still to come.");
     }
 
-    // A reader has one tier with a writer. Giving another one replaces it.
+    // A reader has one tier by hand with a writer. Giving another one replaces it.
+    // A tier that comes with a paid membership stays as it is.
     let current = writer
         .access_grants()
-        .filter(AccessGrant::user_id.eq(reader.id))
+        .filter(AccessGrant::user_id.eq(reader.id) & AccessGrant::membership_id.is_null())
         .first()
         .await?;
 
@@ -114,6 +116,8 @@ pub async fn store(
 pub async fn destroy(Authenticated(user): Authenticated<User>, grant: AccessGrant) -> laravel::Result<Redirect> {
     let tier = grant.tier().first_or_fail().await?;
     user.authorize(TierPolicy::update, &tier).await?;
+    // A tier that a reader pays for ends with their membership, not by hand.
+    laravel::abort_if(grant.membership_id.is_some(), 403)?;
 
     let reader = grant.user().first_or_fail().await?;
     grant.delete().await?;

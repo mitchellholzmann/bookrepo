@@ -99,6 +99,17 @@ pub async fn create_product(tier: &Tier) -> laravel::Result<String> {
     Ok(product.id)
 }
 
+pub async fn rename_product(product: &str, name: &str) -> laravel::Result<()> {
+    api()?
+        .post(format!("/products/{product}"))
+        .form([("name", name)])
+        .ensure_successful()
+        .await?;
+
+    Ok(())
+}
+
+/// Starts a checkout that is shown inside a page of the site, for a membership that is paid every month.
 pub async fn start_membership_checkout(
     customer: &str,
     product: &str,

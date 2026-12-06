@@ -7,8 +7,9 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::config::payments::Payments;
-use crate::models::{Chapter, Post, Tier, TierPolicy, User};
+use crate::models::{Chapter, Membership, Post, Tier, TierPolicy, User};
 use crate::support::money;
+use crate::support::stripe;
 
 /// The lowest and the highest price of a month, in cents.
 const PRICES: std::ops::RangeInclusive<u32> = 100..=999_999;
@@ -115,6 +116,10 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     let price = price(form.price.as_deref())?;
 
+    if let Some(product) = tier.stripe_product_id.as_deref().filter(|_| tier.name != form.name) {
+        stripe::rename_product(product, &form.name).await?;
+    }
+
     update!(tier {
         name: form.name,
         description: form.description,
@@ -130,7 +135,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, tier: Tier) -> la
     user.authorize(TierPolicy::delete, &tier).await?;
 
     if in_use(&tier).await? {
-        invalid!(tier => "This tier cannot be deleted while chapters or posts are kept for it.");
+        invalid!(tier => "This tier cannot be deleted. Chapters or posts are kept for it, or readers have paid for it.");
     }
 
     tier.delete().await?;
@@ -150,12 +155,14 @@ fn price(amount: Option<&str>) -> laravel::Result<Option<u32>> {
     Ok(Some(cents))
 }
 
-/// Whether something is kept for this tier. Without the tier it would open to everyone.
+/// Whether something is kept for this tier, or a reader has paid for it.
+/// Without the tier the first would open to everyone, and the second would lose its record.
 async fn in_use(tier: &Tier) -> laravel::Result<bool> {
     let chapters = Chapter::query().filter(Chapter::minimum_tier_id.eq(tier.id));
     let posts = Post::query().filter(Post::minimum_tier_id.eq(tier.id));
+    let memberships = Membership::query().filter(Membership::tier_id.eq(tier.id));
 
-    Ok(chapters.exists().await? || posts.exists().await?)
+    Ok(chapters.exists().await? || posts.exists().await? || memberships.exists().await?)
 }
 
 /// The tiers of a writer to pick from in a form, from the lowest to the highest.
