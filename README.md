@@ -42,6 +42,7 @@ What works today:
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Buying without a tier: a writer sets a price for one closed chapter and one for the whole story, and a reader who pays through Stripe reads it for good
 - Blog posts that are kept for readers with a tier
+- A queue of chapter goals that a writer sets up for a story, each with an amount and a smallest contribution. Readers cannot give to a goal yet
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
