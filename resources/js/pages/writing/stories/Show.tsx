@@ -44,9 +44,17 @@ export default function Show({ story, chapters }: Props) {
                 </div>
             </div>
             <section aria-labelledby="chapters-heading" className="flex flex-col gap-4">
-                <h2 id="chapters-heading" className="text-lg font-semibold tracking-tight">
-                    Chapters
-                </h2>
+                <div className="flex items-center justify-between gap-6">
+                    <h2 id="chapters-heading" className="text-lg font-semibold tracking-tight">
+                        Chapters
+                    </h2>
+                    <Link
+                        href={`/writing/stories/${story.id}/chapters/create`}
+                        className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                    >
+                        New chapter
+                    </Link>
+                </div>
                 {chapters.length === 0 ? (
                     <p className="text-zinc-600">This story has no chapters yet.</p>
                 ) : (

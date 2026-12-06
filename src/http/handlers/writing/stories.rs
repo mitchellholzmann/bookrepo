@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::models::{Chapter, Story, StoryPolicy, StoryStatus, User};
 
+pub mod chapters;
 pub mod cover;
 
 #[laravel::input(fills = Story)]
