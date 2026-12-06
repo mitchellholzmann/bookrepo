@@ -5,7 +5,7 @@ use laravel::url;
 use serde::Serialize;
 
 use crate::http::handlers::{payment_method, payments, receipts, stories, support, writing};
-use crate::models::{ChapterLine, Donation, Membership, Payment, Story, User, Writer};
+use crate::models::{ChapterLine, Donation, Membership, Payment, Purchase, Story, User, Writer};
 use crate::support::money;
 
 pub mod smtp;
@@ -52,46 +52,91 @@ impl NewChapters {
     }
 }
 
-/// Tells someone that their payment came through, for a month of a membership or as a donation.
+/// Tells someone that their payment came through: for a month of a membership, as a donation,
+/// or for a chapter or a story they bought.
 #[derive(Mailable)]
 #[mail(subject = "Your receipt for {amount} to {writer}")]
 pub struct PaymentReceipt {
     pub amount: String,
     pub writer: String,
-    /// The tier the reader has with the writer when the email is written. Empty for a donation.
-    pub tier: Option<String>,
+    /// A sentence that says what the payment was for.
+    pub summary: String,
+    /// What was paid for, as a line next to the amount.
+    pub line: String,
     pub paid_at: Timestamp,
     /// The number Stripe prints on the invoice and the receipt.
     pub number: Option<String>,
     /// A signed link, because someone who gave without an account cannot log in.
     pub receipt_url: String,
+    /// Where to read what was bought.
+    pub read_url: Option<String>,
     /// Only for someone with an account.
     pub payments_url: Option<String>,
 }
 
 impl PaymentReceipt {
     pub async fn new(payment: &Payment) -> laravel::Result<Self> {
-        let writer = payment.writer().first_or_fail().await?;
-        let tier = match payment.membership_id {
-            Some(membership) => Some(
-                Membership::query()
-                    .with(Membership::tier)
-                    .find_or_fail(membership)
-                    .await?
-                    .tier
-                    .name
-                    .clone(),
-            ),
-            None => None,
+        let writer = payment.writer().first_or_fail().await?.pen_name;
+        let mut read_url = None;
+
+        let (summary, line) = if let Some(purchase) = payment.purchase_id {
+            let purchase = Purchase::query()
+                .with((Purchase::story, Purchase::chapter))
+                .find_or_fail(purchase)
+                .await?;
+            let story: &Story = &purchase.story;
+
+            match purchase.chapter.as_ref() {
+                Some(chapter) => {
+                    read_url = Some(route!(stories::chapters::show, story, chapter)?);
+
+                    (
+                        format!(
+                            "Your payment for the chapter {} of {} came through. It is yours to read for good.",
+                            chapter.title, story.title
+                        ),
+                        format!("{}, chapter {}", story.title, chapter.title),
+                    )
+                }
+                None => {
+                    read_url = Some(route!(stories::show, story)?);
+
+                    (
+                        format!(
+                            "Your payment for {} came through. Every chapter opens to you as soon as it is out.",
+                            story.title
+                        ),
+                        format!("{}, the whole story", story.title),
+                    )
+                }
+            }
+        } else if let Some(membership) = payment.membership_id {
+            // The tier the reader has with the writer when the email is written.
+            let membership = Membership::query()
+                .with(Membership::tier)
+                .find_or_fail(membership)
+                .await?;
+
+            (
+                format!("Your payment for your membership of {writer} came through."),
+                format!("Membership of {writer}, tier {}", membership.tier.name),
+            )
+        } else {
+            (
+                format!("Your donation to {writer} came through."),
+                format!("Donation to {writer}"),
+            )
         };
 
         Ok(Self {
             amount: money::display(payment.amount, &payment.currency),
-            writer: writer.pen_name,
-            tier,
+            writer,
+            summary,
+            line,
             paid_at: payment.paid_at,
             number: payment.number.clone(),
             receipt_url: url::signed_route(receipts::show, payment)?,
+            read_url,
             payments_url: match payment.user_id {
                 Some(_) => Some(route!(payments::index)?),
                 None => None,

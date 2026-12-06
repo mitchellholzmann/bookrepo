@@ -1,25 +1,25 @@
-{#- The email that tells someone that a payment for a membership or a donation came through. -#}
+{#- The email that tells someone that a payment came through: for a membership, a donation or something they bought. -#}
 {% extends "laravel::mail.message" %}
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
     <h1>Thank you for your support</h1>
-    {% if tier -%}
-    <p>Your payment for your membership of {{ writer }} came through.</p>
-    {%- else -%}
-    <p>Your donation to {{ writer }} came through.</p>
-    {%- endif %}
+    <p>{{ summary }}</p>
 
     {% call mail.panel() %}
         <strong>{{ amount }}</strong><br>
         Paid on {{ paid_at|date("%-d %B %Y") }}<br>
-        {% if tier %}Membership of {{ writer }}, tier {{ tier }}{% else %}Donation to {{ writer }}{% endif %}
+        {{ line }}
         {%- if number %}<br>
         Invoice {{ number }}
         {%- endif %}
     {% endcall %}
 
     {{ mail.button("See the receipt", receipt_url) }}
+
+    {% if read_url -%}
+    <p><a href="{{ read_url }}">Read it on {{ app_name }}</a></p>
+    {%- endif %}
 {% endblock %}
 
 {% block subcopy %}

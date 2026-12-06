@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+use crate::events::PurchasePaid;
 use crate::models::{Chapter, Payment, Story, User};
 use crate::support::stripe::CheckoutSession;
 
@@ -103,7 +104,7 @@ impl Purchase {
         )
         .await?;
 
-        Payment::first_or_create(
+        let payment = Payment::first_or_create(
             Payment::purchase_id.eq(purchase.id),
             create!(Payment {
                 user_id: Some(buyer.id),
@@ -115,7 +116,16 @@ impl Purchase {
                 ..
             }),
         )
+        .found_or_created()
         .await?;
+
+        if let FoundOrCreated::Created(_) = payment {
+            PurchasePaid {
+                purchase_id: purchase.id,
+            }
+            .dispatch()
+            .await?;
+        }
 
         Ok(())
     }

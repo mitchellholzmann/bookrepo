@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordPaidCheckout;
+use app::mail::PaymentReceipt;
 use app::models::{Chapter, Payment, Purchase, ReleaseMode, Story, Tier, User, Writer};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -593,6 +595,56 @@ async fn a_reported_purchase_of_something_that_is_gone_is_left_alone(app: Applic
 
     app.assert_database_empty("purchases").await;
     app.assert_database_empty("payments").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_buyer_of_a_chapter_gets_a_receipt_by_email(app: Application) -> laravel::Result<()> {
+    let (story, chapters) = story().await?;
+    let reader = User::factory().create().await?;
+    let mail = mail::fake();
+
+    for _ in 0..2 {
+        report(&app, checkout(&reader, &story, Some(&chapters[2]), "complete", "paid")).await;
+    }
+
+    let payment = Payment::query().first_or_fail().await?;
+    let receipt = format!("/receipts/{}?signature=", payment.id);
+
+    mail.assert_queued_times::<PaymentReceipt>(1);
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your receipt for EUR 1.50 to Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Your payment for the chapter Chapter 3 of The Lighthouse came through.")
+                    && html.contains("The Lighthouse, chapter Chapter 3")
+                    && html.contains(&receipt)
+                    && html.contains(&page_of(&chapters[2]))
+                    && html.contains("/payments\"")
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_buyer_of_a_story_gets_a_receipt_by_email(app: Application) -> laravel::Result<()> {
+    let (story, _) = story().await?;
+    let reader = User::factory().create().await?;
+    let mail = mail::fake();
+
+    report(&app, checkout(&reader, &story, None, "complete", "paid")).await;
+
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your receipt for EUR 25.00 to Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Your payment for The Lighthouse came through.")
+                    && html.contains("The Lighthouse, the whole story")
+                    && html.contains("/stories/the-lighthouse\"")
+            })
+    });
 
     Ok(())
 }

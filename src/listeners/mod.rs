@@ -2,9 +2,9 @@ use laravel::event::{Event, listener};
 use laravel::mail;
 use laravel::prelude::*;
 
-use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind};
+use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind, PurchasePaid};
 use crate::mail::{DonationArrived, PaymentFailed, PaymentReceipt};
-use crate::models::{Donation, Membership, Payment, Tier, Writer};
+use crate::models::{Donation, Membership, Payment, Purchase, Tier, Writer};
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
@@ -54,6 +54,24 @@ pub async fn tell_the_writer_about_a_donation(event: Event<DonationReceived>) ->
 
     mail::to(&writer.user)
         .queue(DonationArrived::new(&donation, &payment)?)
+        .await?;
+
+    Ok(())
+}
+
+#[listener]
+pub async fn send_the_buyer_a_receipt(event: Event<PurchasePaid>) -> laravel::Result<()> {
+    let purchase = Purchase::query()
+        .with(Purchase::user)
+        .find_or_fail(event.purchase_id)
+        .await?;
+    let payment = Payment::query()
+        .filter(Payment::purchase_id.eq(purchase.id))
+        .first_or_fail()
+        .await?;
+
+    mail::to(&purchase.user)
+        .queue(PaymentReceipt::new(&payment).await?)
         .await?;
 
     Ok(())

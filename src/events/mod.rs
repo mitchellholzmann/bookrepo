@@ -16,3 +16,9 @@ pub struct MembershipFellBehind {
 pub struct DonationReceived {
     pub donation_id: u64,
 }
+
+/// A reader paid for a chapter or a whole story.
+#[derive(Event)]
+pub struct PurchasePaid {
+    pub purchase_id: u64,
+}
