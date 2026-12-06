@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, facto
 use laravel::time::Timestamp;
 
 use crate::events::RefundGiven;
-use crate::models::{Goal, Membership, Payment, Share};
+use crate::models::{Goal, Membership, Payment, PointEntry, Share};
 use crate::support::stripe;
 
 /// Money that went back to the person who paid it. A refund is a record of its own:
@@ -107,6 +107,8 @@ impl Refund {
         if let Some(mut contribution) = payment.contribution().first().await? {
             contribution.take_back().await?;
         }
+
+        PointEntry::take_back_unused(payment).await?;
 
         // A reader does not keep a month they got back.
         if let Some(membership) = payment.membership_it_keeps_running().await? {

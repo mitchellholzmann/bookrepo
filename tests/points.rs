@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::jobs::RecordPayment;
+use app::jobs::{RecordPayment, RecordRefund};
 use app::models::{Membership, Payment, PointChange, PointEntry, Refund, Tier, User, Writer};
 use laravel::http::client::{self, HttpFake};
 use laravel::model::create;
@@ -91,6 +91,48 @@ async fn report_a_paid_month(app: &Application) {
     })
     .await
     .assert_succeeded();
+}
+
+/// Stripe reports that an amount of the payment for the invoice `in_test` went back.
+async fn report_a_refund(app: &Application, id: &str, amount: u32) {
+    let refund = json!({
+        "id": id,
+        "object": "refund",
+        "amount": amount,
+        "charge": "ch_test",
+        "created": laravel::now().timestamp().as_second(),
+        "currency": "eur",
+        "metadata": {},
+        "payment_intent": "pi_test",
+        "reason": null,
+        "status": "succeeded",
+    });
+
+    app.job(RecordRefund {
+        webhook_call: webhook_call("refund.created", refund),
+    })
+    .await
+    .assert_succeeded();
+}
+
+/// The payment for a month of a membership that is over, with the points that came with it.
+async fn earlier_month(reader: &User, membership: &Membership, tier: &Tier) -> laravel::Result<PointEntry> {
+    let payment = create!(Payment::factory() {
+        user: reader,
+        writer_id: tier.writer_id,
+        membership: membership,
+        stripe_invoice_id: "in_test",
+        paid_at: laravel::now().minus(40.days()).timestamp(),
+    })
+    .await?;
+    create!(Payment::factory() { user: reader, writer_id: tier.writer_id, membership: membership }).await?;
+
+    create!(PointEntry::factory() {
+        user: reader,
+        writer_id: tier.writer_id,
+        payment_id: Some(payment.id),
+    })
+    .await
 }
 
 #[laravel::test(app = taking_payments)]
@@ -198,6 +240,52 @@ async fn a_payment_that_went_back_brings_no_points(app: Application) -> laravel:
 
     assert!(PointEntry::earn(&payment).await?.is_none());
     app.assert_database_empty("point_entries").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn points_that_were_not_used_go_back_when_the_month_is_refunded(app: Application) -> laravel::Result<()> {
+    let (reader, tier, membership) = member().await?;
+    let _http = stripe_with(&reader, &tier);
+    let mut earned = earlier_month(&reader, &membership, &tier).await?;
+    laravel::model::update!(earned { remaining: 3_u32 }).await?;
+
+    report_a_refund(&app, "re_whole", 500).await;
+    report_a_refund(&app, "re_whole", 500).await;
+
+    earned.refresh().await?;
+    assert_eq!(earned.remaining, 0);
+    assert_eq!(earned.amount, 5);
+    assert_eq!(PointEntry::balance(reader.id, tier.writer_id).await?, 0);
+
+    app.assert_database_count("point_entries", 2).await;
+    app.assert_database_has(
+        "point_entries",
+        json!({
+            "user_id": reader.id,
+            "writer_id": tier.writer_id,
+            "kind": "taken_back",
+            "amount": -3,
+            "remaining": 0,
+            "payment_id": earned.payment_id,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn points_stay_when_a_part_of_the_month_is_refunded(app: Application) -> laravel::Result<()> {
+    let (reader, tier, membership) = member().await?;
+    let _http = stripe_with(&reader, &tier);
+    earlier_month(&reader, &membership, &tier).await?;
+
+    report_a_refund(&app, "re_part", 200).await;
+
+    assert_eq!(PointEntry::balance(reader.id, tier.writer_id).await?, 5);
+    app.assert_database_count("point_entries", 1).await;
 
     Ok(())
 }

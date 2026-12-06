@@ -1,5 +1,5 @@
-use laravel::db::Condition;
-use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
+use laravel::db::{self, Condition};
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,8 @@ use crate::support::stripe;
 pub enum PointChange {
     /// A paid month of a membership brought the points of its tier.
     Earned,
+    /// The payment for that month went back, and so did the points of it that were not used.
+    TakenBack,
 }
 
 /// A line in the list of points a reader has with a writer. Points only fill the chapter goals of
@@ -30,7 +32,7 @@ pub struct PointEntry {
     pub remaining: u32,
     /// When what is left of points that came in runs out.
     pub expires_at: Option<Timestamp>,
-    /// The paid month the points came with.
+    /// The paid month the points came with, or the refunded one they were taken back for.
     pub payment_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -123,6 +125,34 @@ impl PointEntry {
             FoundOrCreated::Created(earned) => Some(earned),
             FoundOrCreated::Found(_) => None,
         })
+    }
+
+    /// Takes back what a reader has not used of the points that came with a payment.
+    /// Points that went into a goal stay there.
+    pub async fn take_back_unused(payment: &Payment) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            let earned = Self::query()
+                .filter(Self::payment_id.eq(payment.id) & Self::kind.eq(PointChange::Earned))
+                .filter(Self::is_usable())
+                .lock_for_update()
+                .first()
+                .await?;
+            let Some(mut earned) = earned else {
+                return Ok(());
+            };
+
+            create!(PointEntry {
+                user_id: earned.user_id,
+                writer_id: earned.writer_id,
+                kind: PointChange::TakenBack,
+                amount: -earned.remaining.cast_signed(),
+                payment_id: Some(payment.id),
+            })
+            .await?;
+
+            update!(earned { remaining: 0_u32 }).await
+        })
+        .await
     }
 }
 
