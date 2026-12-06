@@ -33,7 +33,9 @@ What works today:
 - An email to a reader when the payment for a membership fails, with a link to change the payment method
 - Donations: anyone can give a writer an amount of their choice once, with or without an account, and gets a receipt by email
 - A page where a writer reads the donations they received and the messages that came with them, and an email to the writer when a donation comes in
-- Refunds that are given at Stripe are followed: the reader sees them among their payments and gets an email, a refunded purchase is taken back, and a membership ends when the payment for its running month is refunded
+- A page where a writer sees every payment that was for them, and one where an admin sees every payment on the site
+- Refunds: an admin gives any payment back from the site, and a writer the payments that were for them
+- Refunds that are given at Stripe are followed too. Either way the reader sees the refund among their payments and gets an email, a refunded purchase is taken back, and a membership ends when the payment for its running month is refunded
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Buying without a tier: a writer sets a price for one closed chapter and one for the whole story, and a reader who pays through Stripe reads it for good
