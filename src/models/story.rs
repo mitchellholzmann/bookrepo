@@ -1,5 +1,6 @@
 use laravel::auth::policy;
-use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::db;
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,17 @@ impl Story {
         let last = self.chapters().max(Chapter::position).await?;
 
         Ok(last.unwrap_or(0) + 1)
+    }
+
+    pub async fn arrange_chapters(&self, ids: &[u64]) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            for (position, id) in (1..).zip(ids) {
+                update!(self.chapters().filter(Chapter::id.eq(*id)) { position: position }).await?;
+            }
+
+            Ok(())
+        })
+        .await
     }
 
     pub fn covers() -> Collection {
