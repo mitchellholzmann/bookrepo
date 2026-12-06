@@ -45,6 +45,32 @@ impl ReleaseMode {
                 .map(|short| Lock::ChaptersToGo(short as u32 + 1)),
         }
     }
+
+    /// When each of the chapters that are out, given in reading order, opened
+    /// to a reader who stays `wait` days or chapters behind. A chapter that
+    /// is still closed to that reader has no moment.
+    pub fn openings(self, wait: u32, chapters: &[ChapterLine]) -> Vec<Option<Timestamp>> {
+        // The moments at which the story got its first chapter, its second, and so on.
+        let mut came_out: Vec<_> = chapters.iter().filter_map(|chapter| chapter.published_at).collect();
+        came_out.sort_unstable();
+
+        chapters
+            .iter()
+            .enumerate()
+            .map(|(index, chapter)| {
+                let published_at = chapter.published_at?;
+
+                match self {
+                    Self::Open => Some(published_at),
+                    Self::ByDays => Some(published_at.plus(i64::from(wait).days())).filter(|opening| opening.is_past()),
+                    // The chapter opened when enough chapters were out to leave it behind.
+                    Self::ByChapters => came_out
+                        .get(index + wait as usize)
+                        .map(|enough| published_at.max(*enough)),
+                }
+            })
+            .collect()
+    }
 }
 
 /// How far a tier stays behind the newest chapter of a story.

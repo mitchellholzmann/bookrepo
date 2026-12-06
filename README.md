@@ -23,7 +23,7 @@ What works today:
 - Public pages for a story and for each chapter that is out, with links to the previous and the next chapter
 - A public blog with a page for each post that is out
 - Following a story, with a page that lists the stories a reader follows
-- An email to the followers of a story when new chapters are out, with a link to stop following
+- An email to the followers of a story when new chapters open to them, with a link to stop following
 - Tiers that a writer sets up, and a page to give a reader a tier by hand
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - A `setup` command that creates the first admin and the first writer
