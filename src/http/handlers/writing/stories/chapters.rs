@@ -62,3 +62,15 @@ pub async fn update(story: Story, mut chapter: Chapter, Valid(form): Valid<Write
 
     Ok(redirect!(edit, &story, &chapter).with("status", "The chapter is saved."))
 }
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    story: Story,
+    chapter: Chapter,
+) -> laravel::Result<Redirect> {
+    user.authorize(StoryPolicy::update, &story).await?;
+
+    chapter.delete().await?;
+
+    Ok(redirect!(stories::show, &story).with("status", "The chapter is deleted."))
+}

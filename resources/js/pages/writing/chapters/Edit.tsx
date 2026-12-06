@@ -1,5 +1,6 @@
 import { Form, Link } from '@inertiajs/react';
 
+import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
 import RichTextEditor from '../../../components/RichTextEditor';
 import SubmitButton from '../../../components/SubmitButton';
@@ -49,6 +50,12 @@ export default function Edit({ story, chapter }: Props) {
                     </>
                 )}
             </Form>
+            <DeleteSection
+                action={`/writing/stories/${story.id}/chapters/${chapter.id}`}
+                heading="Delete this chapter"
+                warning="A deleted chapter cannot be brought back."
+                label="Delete chapter"
+            />
         </AppLayout>
     );
 }

@@ -191,6 +191,43 @@ async fn a_writer_cannot_change_a_chapter_of_another_writer(app: Application) ->
 }
 
 #[laravel::test]
+async fn a_writer_can_delete_their_chapter(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let chapter = create!(Chapter::factory() { story: &story, position: 1 }).await?;
+    let kept = create!(Chapter::factory() { story: &story, position: 2 }).await?;
+
+    app.delete(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}", story.id))
+        .assert_session_has("status", "The chapter is deleted.");
+
+    app.assert_model_missing(&chapter).await;
+    app.assert_model_exists(&kept).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_delete_a_chapter_of_another_writer(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let chapter = Chapter::factory().create().await?;
+
+    app.delete(format!("/writing/stories/{}/chapters/{}", chapter.story_id, chapter.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+
+    app.assert_model_exists(&chapter).await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_chapter_needs_a_title(app: Application) -> laravel::Result<()> {
     let (user, story) = story().await?;
 
