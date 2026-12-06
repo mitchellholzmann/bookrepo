@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::config::services::Stripe;
-use crate::models::{Chapter, Share, Story, Tier, User, Writer};
+use crate::models::{Book, Chapter, Share, Story, Tier, User, Writer};
 
 /// The version of Stripe's API that these calls were written against.
 const VERSION: &str = "2026-11-18.endive";
@@ -54,13 +54,15 @@ pub struct CustomerDetails {
 /// What this site wrote on the checkout of something that is paid once.
 #[derive(Default, Deserialize)]
 pub struct CheckoutMetadata {
-    /// `donation` for a donation, `purchase` for a chapter or a story and `contribution` for
-    /// the chapter goals of a story. Other checkouts leave it out.
+    /// `donation` for a donation, `purchase` for a chapter, a story or a book and `contribution`
+    /// for the chapter goals of a story. Other checkouts leave it out.
     pub purpose: Option<String>,
     pub writer_id: Option<String>,
     pub story_id: Option<String>,
-    /// Left out when a whole story is bought.
+    /// Left out when a whole story or a book is bought.
     pub chapter_id: Option<String>,
+    /// Only there when a book is bought.
+    pub book_id: Option<String>,
     /// Left out for someone who was not logged in.
     pub user_id: Option<String>,
     pub name: Option<String>,
@@ -89,12 +91,14 @@ pub struct NewContribution<'a> {
     pub return_url: &'a str,
 }
 
-/// A chapter or a whole story that a reader is about to pay for.
+/// A chapter, a whole story or a book that a reader is about to pay for.
 pub struct NewPurchase<'a> {
     pub buyer: &'a User,
     pub story: &'a Story,
-    /// Empty when the whole story is bought.
+    /// Empty when the whole story or a book is bought.
     pub chapter: Option<&'a Chapter>,
+    /// A book of the story, when that is what is bought.
+    pub book: Option<&'a Book>,
     pub amount: u32,
     pub currency: &'a str,
     pub return_url: &'a str,
@@ -640,11 +644,12 @@ pub async fn start_contribution_checkout(contribution: &NewContribution<'_>) -> 
     start_checkout(form).await
 }
 
-/// Starts a checkout, shown inside a page of the site, for a chapter or a whole story that is paid once.
+/// Starts a checkout, shown inside a page of the site, for a chapter, a whole story or a book that is paid once.
 pub async fn start_purchase_checkout(purchase: &NewPurchase<'_>) -> laravel::Result<CheckoutSession> {
-    let name = match purchase.chapter {
-        Some(chapter) => format!("{}: {}", purchase.story.title, chapter.title),
-        None => format!("{}, every chapter", purchase.story.title),
+    let name = match (purchase.book, purchase.chapter) {
+        (Some(book), _) => format!("{} (EPUB book)", book.title),
+        (None, Some(chapter)) => format!("{}: {}", purchase.story.title, chapter.title),
+        (None, None) => format!("{}, every chapter", purchase.story.title),
     };
     let mut form = one_payment(
         name,
@@ -659,6 +664,9 @@ pub async fn start_purchase_checkout(purchase: &NewPurchase<'_>) -> laravel::Res
 
     if let Some(chapter) = purchase.chapter {
         form.push(("metadata[chapter_id]", chapter.id.to_string()));
+    }
+    if let Some(book) = purchase.book {
+        form.push(("metadata[book_id]", book.id.to_string()));
     }
 
     start_checkout(form).await

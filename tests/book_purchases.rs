@@ -1,8 +1,24 @@
-use app::models::{Book, Chapter, Purchase, ReleaseMode, Role, Story, Tier, User, Writer};
+use std::collections::BTreeMap;
+
+use app::jobs::RecordPaidCheckout;
+use app::models::{Book, Chapter, Payment, Purchase, ReleaseMode, Role, Story, Tier, User, Writer};
+use laravel::http::Method;
+use laravel::http::client::{self, HttpFake};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use serde_json::json;
+use serde_json::Value;
+use spatie_laravel_stripe_webhooks::webhook_client::WebhookCall;
 use spatie_permission::HasRoles;
+
+fn taking_payments() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STRIPE_KEY", "pk_test_example"),
+            ("STRIPE_SECRET", "sk_test_example"),
+            ("CURRENCY", "eur"),
+        ])
+        .create()
+}
 
 /// The Lighthouse of Ada Quill, with four chapters that came out yesterday and stay closed for a month.
 /// The third is kept for the tier Patron. The book Part two, for 7.00, has the second and the third chapter.
@@ -58,6 +74,62 @@ async fn owner_of(book: &Book) -> laravel::Result<(User, Purchase)> {
     .await?;
 
     Ok((reader, purchase))
+}
+
+fn page_of(book: &Book) -> String {
+    format!("/stories/the-lighthouse/books/{}", book.id)
+}
+
+/// The checkout `cs_test_book` of a reader for a book, as Stripe has it.
+fn checkout(reader: &User, book: &Book, status: &str, payment_status: &str) -> Value {
+    json!({
+        "id": "cs_test_book",
+        "mode": "payment",
+        "status": status,
+        "payment_status": payment_status,
+        "payment_intent": if status == "complete" { json!("pi_test_book") } else { json!(null) },
+        "amount_total": 700,
+        "currency": "eur",
+        "client_secret": "cs_secret_example",
+        "customer": null,
+        "customer_details": { "email": reader.email },
+        "subscription": null,
+        "setup_intent": null,
+        "metadata": {
+            "purpose": "purchase",
+            "user_id": reader.id.to_string(),
+            "story_id": book.story_id.to_string(),
+            "book_id": book.id.to_string(),
+        },
+    })
+}
+
+/// Stripe, knowing the checkout `cs_test_book` as given.
+fn stripe(checkout: Value) -> HttpFake {
+    client::fake()
+        .with("api.stripe.com/v1/checkout/sessions/cs_test_book*", checkout)
+        .prevent_stray_requests()
+}
+
+/// Stripe reports that a checkout is finished.
+async fn report(app: &Application, checkout: Value) {
+    let moment = laravel::now().timestamp().to_string();
+
+    app.job(RecordPaidCheckout {
+        webhook_call: WebhookCall {
+            id: 1,
+            name: "stripe".into(),
+            url: "http://localhost/api/stripe/webhook".into(),
+            headers: BTreeMap::new(),
+            payload: json!({ "id": "evt_test", "type": "checkout.session.completed", "data": { "object": checkout } }),
+            attachments: None,
+            exception: None,
+            created_at: moment.clone(),
+            updated_at: moment,
+        },
+    })
+    .await
+    .assert_succeeded();
 }
 
 /// The page a reader gets when they open a chapter: the chapter itself, or the one that says it is closed.
@@ -249,6 +321,333 @@ async fn the_page_of_a_book_offers_the_file_to_whoever_has_it(app: Application) 
         .await
         .assert_inertia()
         .equals("owned", true);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_reader_pays_for_a_book_in_a_form_of_stripe_inside_the_site(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let (reader_id, story_id, book_id) = (reader.id.to_string(), book.story_id.to_string(), book.id.to_string());
+
+    app.get(page_of(&book))
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("for_sale", true)
+        .equals("owned", false)
+        .equals("download", false);
+
+    let http = client::fake()
+        .with(
+            "api.stripe.com/v1/checkout/sessions",
+            json!({
+                "id": "cs_test_book",
+                "mode": "payment",
+                "status": "open",
+                "client_secret": "cs_secret_example",
+                "customer": null,
+                "subscription": null,
+                "setup_intent": null,
+            }),
+        )
+        .prevent_stray_requests();
+
+    app.get(format!("{}/purchase/create", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("stories/books/purchase/Create")
+        .equals("story.slug", "the-lighthouse")
+        .equals("book.id", book.id)
+        .equals("book.title", "The Lighthouse, part two")
+        .equals("price", 700)
+        .equals("currency", "eur")
+        .equals("stripe_key", "pk_test_example")
+        .equals("client_secret", "cs_secret_example");
+
+    http.assert_sent(|request| {
+        let data = request.data();
+
+        request.method() == Method::POST
+            && request.url().ends_with("/v1/checkout/sessions")
+            && data["mode"] == "payment"
+            && data["ui_mode"] == "embedded_page"
+            && data["line_items[0][price_data][currency]"] == "eur"
+            && data["line_items[0][price_data][unit_amount]"] == "700"
+            && data["line_items[0][price_data][product_data][name]"] == "The Lighthouse, part two (EPUB book)"
+            && data["metadata[purpose]"] == "purchase"
+            && data["metadata[user_id]"] == reader_id
+            && data["metadata[story_id]"] == story_id
+            && data["metadata[book_id]"] == book_id
+            && data.get("metadata[chapter_id]").is_none()
+            && data["customer_email"] == reader.email
+            && data["return_url"].as_str().is_some_and(|url| {
+                url.ends_with(&format!(
+                    "/stories/the-lighthouse/books/{book_id}/purchase?session_id={{CHECKOUT_SESSION_ID}}"
+                ))
+            })
+    });
+
+    // Nothing is kept until the money is paid.
+    app.assert_database_empty("purchases").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_book_that_is_not_for_sale_has_no_page_to_pay(app: Application) -> laravel::Result<()> {
+    let (_, mut book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let not_out = create!(Chapter::factory() { story_id: book.story_id, position: 5 }).await?;
+    let without_chapters = create!(Book::factory() {
+        story_id: book.story_id,
+        first_chapter_id: Some(not_out.id),
+        on_sale: true,
+    })
+    .await?;
+    let of_another_story = create!(Book::factory() { on_sale: true }).await?;
+    let http = client::fake().prevent_stray_requests();
+
+    app.get(format!("{}/purchase/create", page_of(&book)))
+        .await
+        .assert_redirect_to("/login");
+
+    for other in [&without_chapters, &of_another_story] {
+        app.get(format!("{}/purchase/create", page_of(other)))
+            .acting_as(&reader)
+            .await
+            .assert_not_found();
+    }
+
+    laravel::model::update!(book { on_sale: false }).await?;
+
+    app.get(format!("{}/purchase/create", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_not_found();
+
+    http.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_book_is_sold_while_the_site_takes_no_payments(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+
+    app.get(format!("{}/purchase/create", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn whoever_has_a_book_is_not_asked_to_pay_for_it(app: Application) -> laravel::Result<()> {
+    let (user, book, _) = book().await?;
+    let (reader, _) = owner_of(&book).await?;
+    let http = client::fake().prevent_stray_requests();
+
+    for someone in [&reader, &user] {
+        app.get(format!("{}/purchase/create", page_of(&book)))
+            .acting_as(someone)
+            .await
+            .assert_redirect_to(page_of(&book))
+            .assert_session_has("status", "You can already download The Lighthouse, part two.");
+    }
+
+    http.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_paid_book_is_kept_once_and_is_there_when_the_reader_comes_back(app: Application) -> laravel::Result<()> {
+    let (_, book, chapters) = book().await?;
+    let reader = User::factory().create().await?;
+    let _http = stripe(checkout(&reader, &book, "complete", "paid"));
+
+    for _ in 0..2 {
+        app.get(format!("{}/purchase?session_id=cs_test_book", page_of(&book)))
+            .acting_as(&reader)
+            .await
+            .assert_redirect_to(page_of(&book))
+            .assert_session_has(
+                "status",
+                "Thank you! The Lighthouse, part two is yours. Download it here whenever you like.",
+            );
+    }
+
+    let purchase = Purchase::query().first_or_fail().await?;
+
+    assert_eq!(purchase.user_id, reader.id);
+    assert_eq!(purchase.story_id, book.story_id);
+    assert_eq!(purchase.book_id, Some(book.id));
+    assert_eq!(purchase.chapter_id, None);
+    assert_eq!(purchase.stripe_checkout_session_id, "cs_test_book");
+
+    let payment = Payment::query().first_or_fail().await?;
+    let story = Story::find_or_fail(book.story_id).await?;
+
+    assert_eq!(payment.purchase_id, Some(purchase.id));
+    assert_eq!(payment.user_id, Some(reader.id));
+    assert_eq!(payment.writer_id, story.writer_id);
+    assert_eq!(payment.amount, 700);
+    assert_eq!(payment.currency, "eur");
+    assert_eq!(payment.stripe_payment_intent_id.as_deref(), Some("pi_test_book"));
+
+    app.assert_database_count("purchases", 1).await;
+    app.assert_database_count("payments", 1).await;
+
+    app.get(page_of(&book))
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("owned", true)
+        .equals("download", true);
+    app.get(format!("{}/file", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_download("the-lighthouse-part-two.epub");
+    opens(&app, &reader, &chapters[1], "stories/chapters/Show").await;
+    opens(&app, &reader, &chapters[0], "stories/chapters/Locked").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_book_the_bank_has_not_paid_yet_is_not_theirs(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let _http = stripe(checkout(&reader, &book, "complete", "unpaid"));
+
+    app.get(format!("{}/purchase?session_id=cs_test_book", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_redirect_to(page_of(&book))
+        .assert_session_has(
+            "status",
+            "Thank you! Your payment is on its way. The Lighthouse, part two is yours when the bank has paid it, which can take a few days.",
+        );
+
+    app.assert_database_empty("purchases").await;
+    app.assert_database_empty("payments").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_checkout_for_a_book_that_is_not_finished_leads_back_to_the_page_to_pay(
+    app: Application,
+) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let _http = stripe(checkout(&reader, &book, "open", "unpaid"));
+
+    app.get(format!("{}/purchase?session_id=cs_test_book", page_of(&book)))
+        .acting_as(&reader)
+        .await
+        .assert_redirect_to(format!("{}/purchase/create", page_of(&book)));
+
+    app.assert_database_empty("purchases").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn only_the_readers_own_checkout_for_this_book_counts(app: Application) -> laravel::Result<()> {
+    let (_, book, chapters) = book().await?;
+    let other = create!(Book::factory() { story_id: book.story_id, on_sale: true }).await?;
+    let reader = User::factory().create().await?;
+    let someone_else = User::factory().create().await?;
+    let back = format!("{}/purchase?session_id=cs_test_book", page_of(&book));
+
+    {
+        let _http = stripe(checkout(&reader, &book, "complete", "paid"));
+
+        app.get(&back).acting_as(&someone_else).await.assert_not_found();
+        app.get(format!("{}/purchase?session_id=cs_test_book", page_of(&other)))
+            .acting_as(&reader)
+            .await
+            .assert_not_found();
+        // A checkout for a book buys neither the whole story nor a chapter of it.
+        app.get("/stories/the-lighthouse/purchase?session_id=cs_test_book")
+            .acting_as(&reader)
+            .await
+            .assert_not_found();
+        app.get(format!(
+            "/stories/the-lighthouse/chapters/{}/purchase?session_id=cs_test_book",
+            chapters[1].id
+        ))
+        .acting_as(&reader)
+        .await
+        .assert_not_found();
+    }
+
+    // And a checkout for the whole story does not buy a book of it.
+    let mut of_the_story = checkout(&reader, &book, "complete", "paid");
+    of_the_story["metadata"]
+        .as_object_mut()
+        .expect("the details of the checkout")
+        .remove("book_id");
+    let _http = stripe(of_the_story);
+
+    app.get(&back).acting_as(&reader).await.assert_not_found();
+
+    app.assert_database_empty("purchases").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_book_that_stripe_reports_as_paid_is_kept_once(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+
+    report(&app, checkout(&reader, &book, "complete", "unpaid")).await;
+
+    app.assert_database_empty("purchases").await;
+
+    for _ in 0..2 {
+        report(&app, checkout(&reader, &book, "complete", "paid")).await;
+    }
+
+    app.assert_database_count("purchases", 1).await;
+    app.assert_database_count("payments", 1).await;
+    app.assert_database_has(
+        "purchases",
+        json!({ "user_id": reader.id, "story_id": book.story_id, "book_id": book.id, "chapter_id": null }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reported_book_that_is_gone_or_of_another_story_is_left_alone(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let of_another_story = Book::factory().create().await?;
+    let mut misplaced = checkout(&reader, &book, "complete", "paid");
+    misplaced["metadata"]["book_id"] = json!(of_another_story.id.to_string());
+    let mut gone = checkout(&reader, &book, "complete", "paid");
+    gone["metadata"]["book_id"] = json!("999999");
+    let mut unreadable = checkout(&reader, &book, "complete", "paid");
+    unreadable["metadata"]["book_id"] = json!("a book");
+
+    for other in [misplaced, gone, unreadable] {
+        report(&app, other).await;
+    }
+
+    // Not kept as the whole story either.
+    app.assert_database_empty("purchases").await;
+    app.assert_database_empty("payments").await;
 
     Ok(())
 }

@@ -108,6 +108,18 @@ pub fn routes(route: &mut Router) {
         route
             .get("/stories/{story:slug}/books/{book}/file", stories::books::file::show)
             .scope_bindings();
+        route
+            .get(
+                "/stories/{story:slug}/books/{book}/purchase/create",
+                stories::books::purchase::create,
+            )
+            .scope_bindings();
+        route
+            .get(
+                "/stories/{story:slug}/books/{book}/purchase",
+                stories::books::purchase::show,
+            )
+            .scope_bindings();
 
         route.get("/tiers/{tier}/membership/create", tiers::membership::create);
         route.get("/tiers/{tier}/membership", tiers::membership::show);

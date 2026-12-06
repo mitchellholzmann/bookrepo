@@ -61,6 +61,11 @@ impl Book {
         Ok(self.chapters().await?.filter(Chapter::is_out()))
     }
 
+    /// Whether the book can be sold once the site takes payments: it is on sale and has a chapter that is out.
+    pub async fn is_ready_to_sell(&self) -> laravel::Result<bool> {
+        Ok(self.on_sale && self.chapters_out().await?.exists().await?)
+    }
+
     /// A book has a cover of its own, in the shape of the cover of a story.
     pub fn covers() -> Collection {
         Story::covers()

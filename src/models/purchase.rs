@@ -107,6 +107,17 @@ impl Purchase {
             && details.user_id == Some(reader.id.to_string())
             && details.story_id == Some(story.id.to_string())
             && details.chapter_id == chapter.map(|chapter| chapter.id.to_string())
+            && details.book_id.is_none()
+    }
+
+    /// Whether a checkout at Stripe is the one of this reader for this book.
+    pub fn is_checkout_of_book(checkout: &CheckoutSession, reader: &User, book: &Book) -> bool {
+        let details = &checkout.metadata;
+
+        checkout.mode == "payment"
+            && details.purpose.as_deref() == Some("purchase")
+            && details.user_id == Some(reader.id.to_string())
+            && details.book_id == Some(book.id.to_string())
     }
 
     /// Writes down a purchase from a checkout that Stripe reports as paid, with its payment.
@@ -146,6 +157,20 @@ impl Purchase {
                 Some(chapter.id)
             }
         };
+        let book_id = match &details.book_id {
+            None => None,
+            Some(_) => {
+                let book = match id(&details.book_id) {
+                    Some(book_id) => story.books().find(book_id).await?,
+                    None => None,
+                };
+                let Some(book) = book else {
+                    return Ok(());
+                };
+
+                Some(book.id)
+            }
+        };
 
         let purchase = Self::first_or_create(
             Self::stripe_checkout_session_id.eq(&checkout.id),
@@ -153,6 +178,7 @@ impl Purchase {
                 user_id: buyer.id,
                 story_id: story.id,
                 chapter_id: chapter_id,
+                book_id: book_id,
                 ..
             }),
         )

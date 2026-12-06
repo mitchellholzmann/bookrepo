@@ -41,6 +41,7 @@ pub async fn create(
         buyer: &user,
         story: &story,
         chapter: Some(&chapter),
+        book: None,
         amount: price,
         currency: &currency,
         return_url: &return_url,

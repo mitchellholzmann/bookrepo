@@ -11,6 +11,7 @@ use crate::config::services::Stripe;
 use crate::models::{Book, Chapter, Role, Story, StoryPolicy, User, Writer};
 
 pub mod file;
+pub mod purchase;
 
 /// The books of a writer that readers can buy, as shown in a list on a public page.
 /// None while the site takes no payments.

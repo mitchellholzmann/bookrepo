@@ -67,6 +67,14 @@ export default function Show({ book, story, writer, chapters, currency, for_sale
                             ? 'Download the EPUB file for your e-reader or reading app as often as you like. You always get the book as it is now. Its chapters are yours to read here as well.'
                             : 'An EPUB file for an e-reader or a reading app, to buy once and keep.'}
                     </p>
+                    {for_sale && !download && (
+                        <Link
+                            href={`${address}/purchase/create`}
+                            className="mt-1 self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                        >
+                            Buy this book
+                        </Link>
+                    )}
                     {download && (
                         // A plain link, because the browser saves the file instead of opening a page.
                         <a
