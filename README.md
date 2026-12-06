@@ -32,6 +32,7 @@ What works today:
 - Changing the card or other payment method that the memberships of a reader are paid with
 - A page with what a reader has paid, with a receipt for every payment, and an email with that receipt after each payment
 - An email to a reader when the payment for a membership fails, with a link to change the payment method
+- An email to a reader when a membership ends, which says why it ended
 - Donations: anyone can give a writer an amount of their choice once, with or without an account, and gets a receipt by email
 - A page where a writer reads the donations they received and the messages that came with them, and an email to the writer when a donation comes in
 - A page where a writer sees every payment that was for them, and one where an admin sees every payment on the site
