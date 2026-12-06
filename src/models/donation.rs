@@ -1,5 +1,3 @@
-use std::ops::RangeInclusive;
-
 use laravel::db::{self, Builder, col};
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
@@ -34,9 +32,6 @@ pub struct Donation {
 }
 
 impl Donation {
-    /// The lowest and the highest amount of a donation, in cents.
-    pub const AMOUNTS: RangeInclusive<u32> = 100..=999_999;
-
     /// Writes down a donation from a checkout that Stripe reports as paid, with its payment.
     /// Does nothing for a checkout that is not a paid donation, and nothing the second time.
     pub async fn record(checkout: &CheckoutSession) -> laravel::Result<()> {

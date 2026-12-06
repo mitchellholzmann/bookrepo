@@ -66,7 +66,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(config.is_set(), 404)?;
 
-    let Some(amount) = money::cents(&form.amount).filter(|cents| Donation::AMOUNTS.contains(cents)) else {
+    let Some(amount) = money::price(&form.amount) else {
         invalid!(amount => "Give an amount between 1.00 and 9,999.99, such as 5 or 7.50.");
     };
 

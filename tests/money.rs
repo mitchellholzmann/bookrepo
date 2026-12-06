@@ -27,3 +27,12 @@ fn an_amount_is_written_with_its_currency() {
     assert_eq!(money::display(1205, "usd"), "USD 12.05");
     assert_eq!(money::display(99, "gbp"), "GBP 0.99");
 }
+
+#[test]
+fn a_price_is_an_amount_the_site_takes_in_one_payment() {
+    assert_eq!(money::price("1"), Some(100));
+    assert_eq!(money::price("9999.99"), Some(999_999));
+    assert_eq!(money::price("0.99"), None);
+    assert_eq!(money::price("10000"), None);
+    assert_eq!(money::price("five"), None);
+}

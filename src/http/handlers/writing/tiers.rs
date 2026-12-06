@@ -11,9 +11,6 @@ use crate::models::{Chapter, Membership, Post, Tier, TierPolicy, User};
 use crate::support::money;
 use crate::support::stripe;
 
-/// The lowest and the highest price of a month, in cents.
-const PRICES: std::ops::RangeInclusive<u32> = 100..=999_999;
-
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewTier {
@@ -148,7 +145,7 @@ fn price(amount: Option<&str>) -> laravel::Result<Option<u32>> {
     let Some(amount) = amount else {
         return Ok(None);
     };
-    let Some(cents) = money::cents(amount).filter(|cents| PRICES.contains(cents)) else {
+    let Some(cents) = money::price(amount) else {
         invalid!(price => "Give a price between 1.00 and 9,999.99, such as 5 or 7.50.");
     };
 
