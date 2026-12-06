@@ -1,7 +1,9 @@
 use std::ops::RangeInclusive;
 
+use laravel::db::{self, Builder, col};
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::events::DonationReceived;
 use crate::models::{Payment, User, Writer};
@@ -108,6 +110,36 @@ impl Donation {
         }
 
         Ok(())
+    }
+}
+
+/// A donation as a line in the list a writer sees.
+#[derive(db::FromRow, Serialize)]
+pub struct DonationLine {
+    pub id: u64,
+    pub name: Option<String>,
+    pub message: Option<String>,
+    pub amount: u32,
+    pub currency: String,
+    pub paid_at: Timestamp,
+}
+
+impl DonationLine {
+    /// The donations a writer received, newest first.
+    pub fn of(writer: &Writer) -> Builder {
+        db::table("donations")
+            .join("payments", col("payments.donation_id").eq(col("donations.id")))
+            .select([
+                "donations.id",
+                "donations.name",
+                "donations.message",
+                "payments.amount",
+                "payments.currency",
+                "payments.paid_at",
+            ])
+            .filter(col("donations.writer_id").eq(writer.id))
+            .order_by(col("payments.paid_at").desc())
+            .order_by(col("donations.id").desc())
     }
 }
 

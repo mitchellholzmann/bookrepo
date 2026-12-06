@@ -15,7 +15,7 @@ mod writer;
 
 pub use access_grant::{AccessGrant, AccessGrantFactory};
 pub use chapter::{Chapter, ChapterAccess, ChapterFactory, ChapterLine};
-pub use donation::{Donation, DonationFactory};
+pub use donation::{Donation, DonationFactory, DonationLine};
 pub use membership::{Membership, MembershipFactory, MembershipPolicy, MembershipState};
 pub use payment::{Payment, PaymentFactory, PaymentLine, PaymentPolicy};
 pub use post::{Post, PostFactory, PostLine, PostPolicy};
