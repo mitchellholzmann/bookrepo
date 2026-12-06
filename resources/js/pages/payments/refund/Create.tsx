@@ -25,6 +25,10 @@ function consequence(payment: ReceivedPayment, endsMembership: boolean) {
             : 'The chapter that was bought with it is no longer theirs to read.';
     }
 
+    if (payment.contribution_id !== null) {
+        return 'It no longer counts for the chapter goals of the story. A goal that was reached with it stays reached.';
+    }
+
     return endsMembership
         ? 'This payment is for the month the membership is in now, so the membership ends at once.'
         : 'The membership stays as it is, because this payment is not for the month it is in now.';

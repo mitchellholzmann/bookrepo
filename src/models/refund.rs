@@ -82,6 +82,10 @@ impl Refund {
             purchase.take_back().await?;
         }
 
+        if let Some(mut contribution) = payment.contribution().first().await? {
+            contribution.take_back().await?;
+        }
+
         // A reader does not keep a month they got back.
         if let Some(membership) = payment.membership_it_keeps_running().await? {
             Membership::sync(&stripe::end_subscription(&membership.stripe_subscription_id).await?).await?;

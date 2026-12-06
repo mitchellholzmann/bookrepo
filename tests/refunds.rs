@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use app::jobs::RecordRefund;
 use app::mail::{MembershipOver, PaymentRefunded};
-use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, Tier, User, Writer};
+use app::models::{
+    Chapter, Contribution, Donation, Goal, Membership, Payment, Purchase, Refund, ReleaseMode, Share, Story, Tier,
+    User, Writer,
+};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
 use laravel::mail;
@@ -494,6 +497,110 @@ async fn a_member_hears_that_the_membership_ended_with_the_refund(app: Applicati
     });
     // The email about the refund says it, so there is no second one about the membership.
     mail.assert_queued_times::<MembershipOver>(0);
+
+    Ok(())
+}
+
+/// A contribution of 7.50 to the goals of The Lighthouse by someone without an account. 5.00 of it
+/// brought the first goal to its amount, and the other 2.50 counts for the second goal.
+/// Stripe knows its payment as `pi_goal`.
+async fn contribution() -> laravel::Result<(Contribution, Goal, Goal)> {
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let story = create!(Story::factory() { writer: &writer, title: "The Lighthouse" }).await?;
+    let reached = create!(Goal::factory() {
+        story: &story,
+        position: 1,
+        target: 500_u32,
+        currency: "eur",
+        funded_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    let collecting = create!(Goal::factory() { story: &story, position: 2, currency: "eur" }).await?;
+    let contribution = create!(Contribution::factory() { story: &story, currency: "eur" }).await?;
+
+    for (goal, amount) in [(&reached, 500_u32), (&collecting, 250_u32)] {
+        create!(Share {
+            contribution_id: contribution.id,
+            goal_id: goal.id,
+            amount: amount,
+        })
+        .await?;
+    }
+
+    create!(Payment {
+        writer_id: writer.id,
+        contribution_id: Some(contribution.id),
+        amount: 750_u32,
+        currency: "eur",
+        stripe_payment_intent_id: Some("pi_goal".to_string()),
+        paid_at: laravel::now().minus(2.days()).timestamp(),
+        ..
+    })
+    .await?;
+
+    Ok((contribution, reached, collecting))
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_contribution_stops_counting_when_all_of_its_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (_, mut reached, collecting) = contribution().await?;
+    let _http = stripe();
+
+    report(&app, "refund.created", refund("re_part", "pi_goal", 300, "succeeded")).await;
+
+    assert_eq!(collecting.collected().await?, 250);
+
+    report(&app, "refund.created", refund("re_rest", "pi_goal", 450, "succeeded")).await;
+
+    assert_eq!(collecting.collected().await?, 0);
+    assert_eq!(reached.collected().await?, 0);
+    app.assert_database_empty("contribution_shares").await;
+
+    // A goal that was reached with the money stays reached.
+    reached.refresh().await?;
+    assert!(reached.funded_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn money_that_waited_for_a_goal_is_gone_with_the_refund(app: Application) -> laravel::Result<()> {
+    let (mut contribution, _, _) = contribution().await?;
+    update!(contribution { waiting: 400_u32 }).await?;
+    let story = contribution.story().first_or_fail().await?;
+    let _http = stripe();
+
+    report(&app, "refund.created", refund("re_goal", "pi_goal", 750, "succeeded")).await;
+
+    let next = create!(Goal::factory() { story: &story, position: 3, currency: "eur" }).await?;
+    story.fill_goals().await?;
+
+    assert_eq!(next.collected().await?, 0);
+    app.assert_database_has("contributions", json!({ "id": contribution.id, "waiting": 0 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn someone_who_gave_for_a_goal_without_an_account_hears_about_the_refund(
+    app: Application,
+) -> laravel::Result<()> {
+    let (contribution, _, _) = contribution().await?;
+    let _http = stripe();
+    let mail = mail::fake();
+
+    report(&app, "refund.created", refund("re_goal", "pi_goal", 750, "succeeded")).await;
+
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.has_to(&contribution.email)
+            && queued.subject() == "Your refund of EUR 7.50 from Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Chapter goals of The Lighthouse")
+                    && html.contains("With the money back, it no longer counts for the chapter goals of the story.")
+                    && !html.contains("/payments")
+            })
+    });
 
     Ok(())
 }

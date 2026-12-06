@@ -154,6 +154,14 @@ impl Contribution {
             .get()
             .await
     }
+
+    /// Stops counting for the goals, because the money went back.
+    /// A goal that was funded with it stays funded.
+    pub async fn take_back(&mut self) -> laravel::Result<()> {
+        self.shares().delete().await?;
+
+        update!(self { waiting: 0_u32 }).await
+    }
 }
 
 impl Goal {

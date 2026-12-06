@@ -212,6 +212,8 @@ impl PaymentRefunded {
             None
         } else if payment.purchase_id.is_some() {
             Some("With the money back, what you bought is no longer yours to read.".to_string())
+        } else if payment.contribution_id.is_some() {
+            Some("With the money back, it no longer counts for the chapter goals of the story.".to_string())
         } else if let Some(membership) = payment.membership().first().await?
             && !membership.runs()
             && membership

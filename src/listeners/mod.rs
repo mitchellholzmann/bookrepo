@@ -125,13 +125,16 @@ pub async fn tell_who_paid_about_a_refund(event: Event<RefundGiven>) -> laravel:
     let payment: &Payment = &refund.payment;
     let email = PaymentRefunded::new(&refund, payment).await?;
 
-    // Someone who gave without an account left their address with the donation.
+    // Someone who gave without an account left their address with what they gave.
     match payment.user().first().await? {
         Some(reader) => mail::to(&reader).queue(email).await?,
         None => {
-            let donation = payment.donation().first_or_fail().await?;
+            let address = match payment.contribution().first().await? {
+                Some(contribution) => contribution.email,
+                None => payment.donation().first_or_fail().await?.email,
+            };
 
-            mail::to(donation.email.as_str()).queue(email).await?
+            mail::to(address.as_str()).queue(email).await?
         }
     };
 
