@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import ChapterList from '../../../components/ChapterList';
 import Cover from '../../../components/Cover';
 import AppLayout from '../../../layouts/AppLayout';
 import { storyStatusLabels, type StoryStatus } from '../../../lib/storyStatus';
@@ -58,21 +59,7 @@ export default function Show({ story, chapters }: Props) {
                 {chapters.length === 0 ? (
                     <p className="text-zinc-600">This story has no chapters yet.</p>
                 ) : (
-                    <ol className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
-                        {chapters.map((chapter, index) => (
-                            <li key={chapter.id} className="flex items-center gap-4 px-4 py-3">
-                                <span className="w-6 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
-                                    {index + 1}
-                                </span>
-                                <Link
-                                    href={`/writing/stories/${story.id}/chapters/${chapter.id}/edit`}
-                                    className="font-medium underline-offset-4 hover:underline"
-                                >
-                                    {chapter.title}
-                                </Link>
-                            </li>
-                        ))}
-                    </ol>
+                    <ChapterList storyId={story.id} chapters={chapters} />
                 )}
             </section>
         </AppLayout>
