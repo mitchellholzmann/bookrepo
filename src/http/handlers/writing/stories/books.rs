@@ -99,7 +99,7 @@ pub async fn index(
             "first_chapter": book.first_chapter.as_ref().map(|chapter| &chapter.title),
             "last_chapter": book.last_chapter.as_ref().map(|chapter| &chapter.title),
             "chapters": book.chapters().await?.count().await?,
-            "chapters_out": book.chapters().await?.filter(Chapter::is_out()).count().await?,
+            "chapters_out": book.chapters_out().await?.count().await?,
         }));
     }
 
@@ -176,7 +176,7 @@ pub async fn edit(
                 "language": book.language,
                 "cover_url": book.cover_url().await?,
                 "own_file": book.own_file().await?.is_some(),
-                "chapters_out": book.chapters().await?.filter(Chapter::is_out()).count().await?,
+                "chapters_out": book.chapters_out().await?.count().await?,
             }),
             chapters => chapters_of(&story).await?,
             currency => payments.currency(),

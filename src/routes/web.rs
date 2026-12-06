@@ -39,6 +39,9 @@ pub fn routes(route: &mut Router) {
         .get("/stories/{story:slug}/chapters/{chapter}", stories::chapters::show)
         .scope_bindings();
     route
+        .get("/stories/{story:slug}/books/{book}", stories::books::show)
+        .scope_bindings();
+    route
         .get("/stories/{story:slug}/followers/{user}", stories::followers::show)
         .middleware(ValidateSignature);
     route

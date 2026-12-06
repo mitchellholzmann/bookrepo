@@ -56,6 +56,11 @@ impl Book {
         Ok(chapters.order_by(Chapter::position))
     }
 
+    /// The chapters in the book that readers can open, in reading order.
+    pub async fn chapters_out(&self) -> laravel::Result<Builder<Chapter>> {
+        Ok(self.chapters().await?.filter(Chapter::is_out()))
+    }
+
     /// A book has a cover of its own, in the shape of the cover of a story.
     pub fn covers() -> Collection {
         Story::covers()
@@ -67,6 +72,14 @@ impl Book {
 
     pub async fn cover_url(&self) -> laravel::Result<Option<String>> {
         Story::cover_url_of(&self.media_owner()?).await
+    }
+
+    /// The cover readers see: the one of the book, or else the one of its story.
+    pub async fn cover_url_with(&self, story: &Story) -> laravel::Result<Option<String>> {
+        match self.cover_url().await? {
+            Some(cover) => Ok(Some(cover)),
+            None => story.cover_url().await,
+        }
     }
 
     /// A file of the book that the writer made themselves. It is kept where only the site reaches it.
@@ -106,7 +119,7 @@ impl Book {
     pub async fn epub(&self) -> laravel::Result<Vec<u8>> {
         let story = self.story().first_or_fail().await?;
         let writer = story.writer().first_or_fail().await?;
-        let chapters = self.chapters().await?.filter(Chapter::is_out()).get().await?;
+        let chapters = self.chapters_out().await?.get().await?;
         let cover = match Story::cover_image_of(&self.media_owner()?).await? {
             Some(cover) => Some(cover),
             None => Story::cover_image_of(&story.media_owner()?).await?,
@@ -114,7 +127,7 @@ impl Book {
         let changed = chapters.iter().map(|chapter| chapter.updated_at).max();
 
         Epub {
-            identifier: &format!("{}/books/{}", route!(stories::show, &story)?, self.id),
+            identifier: &route!(stories::books::show, &story, self)?,
             title: &self.title,
             author: &writer.pen_name,
             language: &self.language,

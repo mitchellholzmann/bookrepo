@@ -8,6 +8,7 @@ use crate::config::payments::Payments;
 use crate::config::services::Stripe;
 use crate::models::{PointEntry, Purchase, Story, User, Writer};
 
+pub mod books;
 pub mod chapters;
 pub mod contributions;
 pub mod follow;

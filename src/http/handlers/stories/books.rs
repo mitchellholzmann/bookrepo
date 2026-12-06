@@ -1,0 +1,57 @@
+use laravel::auth::Auth;
+use laravel::config::Section;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+use spatie_permission::HasRoles;
+
+use crate::config::payments::Payments;
+use crate::config::services::Stripe;
+use crate::models::{Book, Chapter, Role, Story, StoryPolicy, User};
+
+/// The page of a book. Readers see a book that can be bought. Its writer also sees it before that.
+pub async fn show(
+    auth: Auth<User>,
+    stripe: Section<Stripe>,
+    payments: Section<Payments>,
+    story: Story,
+    book: Book,
+) -> laravel::Result<Page> {
+    let chapters = book.chapters_out().await?.get().await?;
+    let for_sale = stripe.is_set() && book.on_sale && !chapters.is_empty();
+
+    if !for_sale {
+        let Some(user) = auth.user().await? else {
+            return Err(laravel::abort(404));
+        };
+        let sees_it_early = user.can(StoryPolicy::update, &story).await? || user.has_role(Role::Admin).await?;
+
+        laravel::abort_unless(sees_it_early, 404)?;
+    }
+
+    let writer = story.writer().first_or_fail().await?;
+
+    head::merge(Head::new().title(&book.title));
+
+    Ok(inertia::render(
+        "stories/books/Show",
+        props! {
+            book => json!({
+                "id": book.id,
+                "title": book.title,
+                "price": book.price,
+                "cover_url": book.cover_url_with(&story).await?,
+            }),
+            story => json!({ "title": story.title, "slug": story.slug }),
+            writer => json!({ "pen_name": writer.pen_name, "slug": writer.slug }),
+            chapters => chapters.iter().map(chapter_line).collect::<Vec<_>>(),
+            currency => payments.currency(),
+            for_sale,
+        },
+    ))
+}
+
+fn chapter_line(chapter: &Chapter) -> Value {
+    json!({ "id": chapter.id, "title": chapter.title })
+}
