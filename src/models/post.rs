@@ -1,6 +1,8 @@
 use laravel::auth::policy;
+use laravel::db::{self, Builder, col};
 use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::Serialize;
 use spatie_sluggable::SlugOptions;
 
 use crate::models::{PublishState, User, Writer};
@@ -41,6 +43,25 @@ impl Hooks for Post {
 
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
         Self::slug_options().on_update(self, changes).await
+    }
+}
+
+/// A post as a line in a list, without its text.
+#[derive(db::FromRow, Serialize)]
+pub struct PostLine {
+    pub title: String,
+    pub slug: Option<String>,
+    pub published_at: Option<Timestamp>,
+}
+
+impl PostLine {
+    /// The posts readers can open, newest first.
+    pub fn out() -> Builder {
+        db::table("posts")
+            .select(["title", "slug", "published_at"])
+            .filter(col("published_at").le(laravel::now().timestamp()))
+            .order_by(col("published_at").desc())
+            .order_by(col("id").desc())
     }
 }
 

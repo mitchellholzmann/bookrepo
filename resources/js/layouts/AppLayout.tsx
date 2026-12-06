@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 const links = [
     { href: '/', label: 'Home' },
+    { href: '/blog', label: 'Blog' },
     { href: '/about', label: 'About' },
 ];
 
@@ -12,14 +13,14 @@ const guestLinks = [
 ];
 
 const writerLinks = [
-    { href: '/writing/stories', label: 'Stories' },
-    { href: '/writing/posts', label: 'Blog' },
+    { href: '/writing/stories', label: 'Your stories' },
+    { href: '/writing/posts', label: 'Your posts' },
     { href: '/writer-profile/edit', label: 'Writer profile' },
 ];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;
-    const { url } = usePage();
+    const path = usePage().url.split('?')[0];
 
     return (
         <div className="min-h-screen bg-zinc-50 text-zinc-900">
@@ -35,7 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     key={link.href}
                                     href={link.href}
                                     className={
-                                        url === link.href || url.startsWith(`${link.href}/`)
+                                        path === link.href || path.startsWith(`${link.href}/`)
                                             ? 'font-medium text-zinc-900'
                                             : 'text-zinc-500 hover:text-zinc-900'
                                     }

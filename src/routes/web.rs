@@ -5,7 +5,7 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, stories,
+    about, email_verification, home, new_passwords, password_reset_links, posts, registrations, sessions, stories,
     writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
@@ -15,6 +15,8 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/about", about::show);
     route.get("/writers/{writer:slug}", writers::show);
+    route.get("/blog", posts::index);
+    route.get("/blog/{post:slug}", posts::show);
     route.get("/stories/{story:slug}", stories::show);
     route
         .get("/stories/{story:slug}/chapters/{chapter}", stories::chapters::show)

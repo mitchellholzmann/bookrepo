@@ -3,6 +3,7 @@ pub mod email_verification;
 pub mod home;
 pub mod new_passwords;
 pub mod password_reset_links;
+pub mod posts;
 pub mod registrations;
 pub mod sessions;
 pub mod stories;
