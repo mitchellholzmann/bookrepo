@@ -13,4 +13,5 @@ fn schedule(schedule: &mut Schedule) {
         .call(announce_chapters)
         .name("announce-chapters")
         .every_minute();
+    schedule.command("webhook-client:prune").daily();
 }

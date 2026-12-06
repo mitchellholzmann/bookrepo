@@ -894,6 +894,7 @@ dependencies = [
  "spatie-laravel-medialibrary",
  "spatie-laravel-permission",
  "spatie-laravel-sluggable",
+ "spatie-laravel-stripe-webhooks",
  "thiserror",
  "tokio",
  "tracing",
@@ -4769,6 +4770,42 @@ checksum = "222149d02bfa89de91a4b237c3398da995296dfe7f7b1e22e7de93ae0b652380"
 dependencies = [
  "laravel-rust",
  "percent-encoding",
+ "spatie-laravel-package-tools",
+ "thiserror",
+]
+
+[[package]]
+name = "spatie-laravel-stripe-webhooks"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40e5e80fc63340577c3103d75490e7f091cc0d83269f2b65be75be07179cb6ee"
+dependencies = [
+ "async-trait",
+ "hex",
+ "hmac",
+ "laravel-rust",
+ "serde_json",
+ "sha2",
+ "spatie-laravel-package-tools",
+ "spatie-laravel-webhook-client",
+ "thiserror",
+]
+
+[[package]]
+name = "spatie-laravel-webhook-client"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16e8a85ca189e77bb14b39f83435400196bf40bde402a4031db2d0f4eac7b6c4"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "clap",
+ "hex",
+ "hmac",
+ "laravel-rust",
+ "serde",
+ "serde_json",
+ "sha2",
  "spatie-laravel-package-tools",
  "thiserror",
 ]

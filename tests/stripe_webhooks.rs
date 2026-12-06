@@ -1,0 +1,98 @@
+use laravel::db;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+
+const SECRET: &str = "whsec_test";
+const BODY: &str = r#"{"id":"evt_test","type":"invoice.paid","data":{"object":{"id":"in_test"}}}"#;
+/// What Stripe would send along with the body above: the HMAC-SHA256 of `1700000000.` and the body, keyed with the secret.
+const SIGNATURE: &str = "t=1700000000,v1=25e684c9e7a8d628ec3bb4190a2fa1fbcb2b943298a10d16b366f5aad5895459";
+
+fn with_a_signing_secret() -> Application {
+    app::testing::configure()
+        .with_env("STRIPE_WEBHOOK_SECRET", SECRET)
+        .create()
+}
+
+fn without_a_signing_secret() -> Application {
+    app::testing::configure().with_env("STRIPE_WEBHOOK_SECRET", "").create()
+}
+
+fn at_the_signed_moment(app: &Application) {
+    app.travel_to(Timestamp::from_second(1_700_000_000).expect("a valid moment"));
+}
+
+async fn stored_events() -> laravel::Result<u64> {
+    db::table("webhook_calls").count().await
+}
+
+#[laravel::test(app = with_a_signing_secret)]
+async fn an_event_signed_by_stripe_is_kept(app: Application) -> laravel::Result<()> {
+    at_the_signed_moment(&app);
+
+    app.post("/api/stripe/webhook")
+        .header("Stripe-Signature", SIGNATURE)
+        .header("content-type", "application/json")
+        .body(BODY)
+        .await
+        .assert_ok();
+
+    app.assert_database_has("webhook_calls", json!({ "name": "stripe" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = with_a_signing_secret)]
+async fn an_event_that_stripe_sends_twice_is_kept_once(app: Application) -> laravel::Result<()> {
+    at_the_signed_moment(&app);
+
+    for _ in 0..2 {
+        app.post("/api/stripe/webhook")
+            .header("Stripe-Signature", SIGNATURE)
+            .header("content-type", "application/json")
+            .body(BODY)
+            .await
+            .assert_ok();
+    }
+
+    assert_eq!(stored_events().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = with_a_signing_secret)]
+async fn an_event_with_a_wrong_signature_is_refused(app: Application) -> laravel::Result<()> {
+    at_the_signed_moment(&app);
+
+    app.post("/api/stripe/webhook")
+        .header("Stripe-Signature", SIGNATURE)
+        .header("content-type", "application/json")
+        .body(BODY.replace("in_test", "in_other"))
+        .await
+        .assert_status(400);
+    app.post("/api/stripe/webhook")
+        .header("content-type", "application/json")
+        .body(BODY)
+        .await
+        .assert_status(400);
+
+    assert_eq!(stored_events().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = without_a_signing_secret)]
+async fn every_event_is_refused_while_no_signing_secret_is_set(app: Application) -> laravel::Result<()> {
+    at_the_signed_moment(&app);
+
+    app.post("/api/stripe/webhook")
+        .header("Stripe-Signature", SIGNATURE)
+        .header("content-type", "application/json")
+        .body(BODY)
+        .await
+        .assert_server_error();
+
+    assert_eq!(stored_events().await?, 0);
+
+    Ok(())
+}

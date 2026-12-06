@@ -19,6 +19,8 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(spatie_permission::service_provider::<User, spatie_permission::Role>());
             providers.add(spatie_sluggable::service_provider());
             providers.add(spatie_medialibrary::service_provider());
+            providers.add(spatie_laravel_stripe_webhooks::webhook_client::service_provider());
+            providers.add(spatie_laravel_stripe_webhooks::service_provider());
         })
         .with_config(|config, _| {
             // Files of replaced and removed media are cleaned up by a queued
