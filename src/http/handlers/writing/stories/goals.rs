@@ -60,6 +60,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> la
             "collected": goal.collected().await?,
             "funded_at": goal.funded_at,
             "has_money": goal.has_money().await?,
+            "cancelled_at": goal.cancelled_at,
+            "to_give_back": goal.shares().count().await?,
             "chapter": chapter.map(|chapter| json!({
                 "title": chapter.title,
                 "state": chapter.publish_state(),
@@ -126,7 +128,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: 
 
     // The chapter of a goal is picked once readers brought the goal together.
     // A chapter that came from another goal is not offered.
-    let chapters = match goal.funded_at {
+    let chapters = match goal.funded_at.filter(|_| goal.cancelled_at.is_none()) {
         Some(_) => Some(
             story
                 .chapters()
@@ -156,6 +158,9 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: 
                 "currency": goal.currency,
                 "has_money": goal.has_money().await?,
                 "chapter_id": goal.chapter_id,
+                "can_be_cancelled": goal.can_be_cancelled().await?,
+                "cancelled_at": goal.cancelled_at,
+                "to_give_back": goal.shares().count().await?,
             }),
             chapters,
         },

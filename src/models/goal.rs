@@ -23,6 +23,8 @@ pub struct Goal {
     pub funded_at: Option<Timestamp>,
     /// The chapter that came from a funded goal. The writer says which one it is.
     pub chapter_id: Option<u64>,
+    /// Set when the writer cancelled the goal. What readers gave for it goes back to them.
+    pub cancelled_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

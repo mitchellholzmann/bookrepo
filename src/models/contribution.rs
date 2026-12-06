@@ -4,8 +4,9 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::events::ContributionReceived;
-use crate::models::{Goal, Payment, Story, User};
-use crate::support::stripe::CheckoutSession;
+use crate::jobs::RefundShare;
+use crate::models::{Chapter, Goal, Payment, Refund, Story, User};
+use crate::support::stripe::{self, CheckoutSession};
 
 /// Money that someone gave once for the chapter goals of a story.
 /// What was paid is kept as the payment of the contribution, and the goals it counts for as its shares.
@@ -48,6 +49,50 @@ pub struct Share {
     pub contribution: BelongsTo<Contribution>,
     #[belongs_to]
     pub goal: BelongsTo<Goal>,
+}
+
+impl Share {
+    /// Gives the money of this share back to who paid it, because its goal was cancelled.
+    /// The share is gone once the refund is written down.
+    pub async fn give_back(&self) -> laravel::Result<()> {
+        let payment = Payment::query()
+            .filter(Payment::contribution_id.eq(self.contribution_id))
+            .first_or_fail()
+            .await?;
+        // What went back before, by hand, does not go back twice.
+        let left = payment.amount.saturating_sub(payment.refunded().await?);
+        let amount = self.amount.min(left);
+
+        if amount > 0 {
+            let Some(payment_intent) = payment.stripe_payment().await? else {
+                return Err(laravel::Error::msg(
+                    "Stripe does not know the payment of this contribution",
+                ));
+            };
+
+            match stripe::refund_share(&payment_intent, amount, self).await? {
+                Some(refund) => {
+                    Refund::record_for(&payment, &refund).await?;
+                }
+                // Stripe refuses when the money went back there before. What it has is taken over.
+                None => {
+                    for refund in stripe::refunds_of(&payment_intent).await? {
+                        Refund::record_for(&payment, &refund).await?;
+                    }
+                }
+            }
+
+            if payment.refunded().await? < payment.amount && Self::find(self.id).await?.is_some() {
+                return Err(laravel::Error::msg(
+                    "Stripe did not give this share of a contribution back",
+                ));
+            }
+        }
+
+        Self::query().filter(Self::id.eq(self.id)).delete().await?;
+
+        Ok(())
+    }
 }
 
 impl Contribution {
@@ -220,7 +265,43 @@ impl Goal {
 
     /// Whether readers gave to this goal. Its amount and its place in the queue then stay as they are.
     pub async fn has_money(&self) -> laravel::Result<bool> {
-        Ok(self.funded_at.is_some() || self.shares().exists().await?)
+        let kept = self.funded_at.is_some() && self.cancelled_at.is_none();
+
+        Ok(kept || self.shares().exists().await?)
+    }
+
+    /// Whether the writer can cancel this goal: readers gave to it and did not get its chapter yet.
+    pub async fn can_be_cancelled(&self) -> laravel::Result<bool> {
+        if self.cancelled_at.is_some() || !self.has_money().await? {
+            return Ok(false);
+        }
+
+        Ok(!self.chapter().filter(Chapter::is_out()).exists().await?)
+    }
+
+    /// Stops the goal for good and gives back what readers gave for it, share by share on the queue.
+    /// Doing it again for a cancelled goal tries the shares that are still there once more.
+    pub async fn cancel(&mut self) -> laravel::Result<()> {
+        let story = self.story().first_or_fail().await?;
+
+        db::transaction(async |_| {
+            story.hold_goals().await?;
+
+            if self.cancelled_at.is_none() {
+                update!(self {
+                    cancelled_at: Some(laravel::now().timestamp()),
+                    chapter_id: None::<u64>,
+                })
+                .await?;
+            }
+
+            for share in self.shares().get().await? {
+                RefundShare { share_id: share.id }.dispatch().await?;
+            }
+
+            Ok(())
+        })
+        .await
     }
 
     /// What readers brought together for this goal so far, in cents.
@@ -246,6 +327,7 @@ impl Story {
     pub async fn collecting_goal(&self) -> laravel::Result<Option<Goal>> {
         self.goals()
             .filter(Goal::funded_at.is_null())
+            .filter(Goal::cancelled_at.is_null())
             .order_by(Goal::position)
             .first()
             .await
@@ -259,6 +341,7 @@ impl Story {
             .select(["goals.title", "goals.description"])
             .filter(col("goals.story_id").eq(self.id))
             .filter(col("goals.funded_at").is_not_null())
+            .filter(col("goals.cancelled_at").is_null())
             .filter(
                 col("chapters.published_at").is_null() | col("chapters.published_at").gt(laravel::now().timestamp()),
             )
@@ -276,6 +359,7 @@ impl Story {
             let goals = self
                 .goals()
                 .filter(Goal::funded_at.is_null())
+                .filter(Goal::cancelled_at.is_null())
                 .order_by(Goal::position)
                 .get()
                 .await?;

@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::config::services::Stripe;
-use crate::models::{Chapter, Story, Tier, User, Writer};
+use crate::models::{Chapter, Share, Story, Tier, User, Writer};
 
 /// The version of Stripe's API that these calls were written against.
 const VERSION: &str = "2026-11-18.endive";
@@ -740,6 +740,26 @@ pub struct Refund {
     /// Stripe's id of the payment that is given back.
     #[serde(default)]
     pub payment_intent: Option<String>,
+    #[serde(default)]
+    pub metadata: RefundMetadata,
+}
+
+/// What this site wrote on a refund for a goal that was cancelled: the goal, and the share of
+/// a contribution that goes back.
+#[derive(Default, Deserialize)]
+pub struct RefundMetadata {
+    pub goal_id: Option<String>,
+    pub share_id: Option<String>,
+}
+
+impl RefundMetadata {
+    /// The goal and the share this refund is for, when it is for a cancelled goal.
+    pub fn share_of_goal(&self) -> Option<(u64, u64)> {
+        let goal = self.goal_id.as_deref()?.parse().ok()?;
+        let share = self.share_id.as_deref()?.parse().ok()?;
+
+        Some((goal, share))
+    }
 }
 
 impl Refund {
@@ -801,6 +821,28 @@ pub async fn refund(payment_intent: &str, by: &User) -> laravel::Result<Option<R
         .form([
             ("payment_intent", payment_intent.to_string()),
             ("metadata[user_id]", by.id.to_string()),
+        ])
+        .await?;
+
+    if response.status() == 400 {
+        return Ok(None);
+    }
+
+    Ok(Some(response.ensure_successful()?.json()?))
+}
+
+/// Gives back the part of a payment that counted for a goal the writer cancelled.
+/// Asking again for the same share gives the same refund, so nothing goes back twice.
+/// Gives nothing when Stripe refuses, as it does for a payment that went back before.
+pub async fn refund_share(payment_intent: &str, amount: u32, share: &Share) -> laravel::Result<Option<Refund>> {
+    let response = api()?
+        .header("Idempotency-Key", format!("{payment_intent}-share-{}", share.id))
+        .post("/refunds")
+        .form([
+            ("payment_intent", payment_intent.to_string()),
+            ("amount", amount.to_string()),
+            ("metadata[goal_id]", share.goal_id.to_string()),
+            ("metadata[share_id]", share.id.to_string()),
         ])
         .await?;
 

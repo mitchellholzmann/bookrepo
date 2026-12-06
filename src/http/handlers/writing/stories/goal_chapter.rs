@@ -18,6 +18,10 @@ pub async fn update(story: Story, mut goal: Goal, Valid(form): Valid<LinkChapter
         invalid!(chapter => "Readers have not brought this goal together yet.");
     }
 
+    if goal.cancelled_at.is_some() {
+        invalid!(chapter => "This goal is cancelled.");
+    }
+
     if let Some(chapter) = form.chapter {
         if !story.chapters().filter(Chapter::id.eq(chapter)).exists().await? {
             invalid!(chapter => "Pick one of the chapters of this story.");

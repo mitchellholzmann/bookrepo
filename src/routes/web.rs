@@ -147,6 +147,18 @@ pub fn routes(route: &mut Router) {
                 route
                     .put("/stories/{story}/goals/{goal}/chapter", stories::goal_chapter::update)
                     .scope_bindings();
+                route
+                    .get(
+                        "/stories/{story}/goals/{goal}/cancellation/create",
+                        stories::goal_cancellation::create,
+                    )
+                    .scope_bindings();
+                route
+                    .post(
+                        "/stories/{story}/goals/{goal}/cancellation",
+                        stories::goal_cancellation::store,
+                    )
+                    .scope_bindings();
                 resource!(stories::cover).single();
                 resource!(stories::release).single();
             });

@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, facto
 use laravel::time::Timestamp;
 
 use crate::events::RefundGiven;
-use crate::models::{Membership, Payment};
+use crate::models::{Goal, Membership, Payment, Share};
 use crate::support::stripe;
 
 /// Money that went back to the person who paid it. A refund is a record of its own:
@@ -17,11 +17,15 @@ pub struct Refund {
     pub currency: String,
     pub stripe_refund_id: String,
     pub refunded_at: Timestamp,
+    /// The goal that was cancelled, when that is why the money went back.
+    pub goal_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to]
     pub payment: BelongsTo<Payment>,
+    #[belongs_to]
+    pub goal: BelongsTo<Option<Goal>>,
 }
 
 impl Refund {
@@ -47,6 +51,13 @@ impl Refund {
             return Ok(None);
         }
 
+        // A refund for a cancelled goal says which goal, and which share of the contribution it gives back.
+        let share_of_goal = refund.metadata.share_of_goal();
+        let goal = match share_of_goal {
+            Some((goal, _)) => Goal::find(goal).await?,
+            None => None,
+        };
+
         // Together or not at all, so that a refund that could not be finished is done again next time.
         db::transaction(async |_| {
             let recorded = Self::first_or_create(
@@ -56,6 +67,7 @@ impl Refund {
                     amount: refund.amount,
                     currency: &refund.currency,
                     refunded_at: Timestamp::from_second(refund.created)?,
+                    goal_id: goal.as_ref().map(|goal| goal.id),
                     ..
                 }),
             )
@@ -65,6 +77,16 @@ impl Refund {
             let FoundOrCreated::Created(recorded) = recorded else {
                 return Ok(None);
             };
+
+            // What went back counts for the goal no more.
+            if let (Some((goal, share)), Some(contribution)) = (share_of_goal, payment.contribution_id) {
+                Share::query()
+                    .filter(Share::id.eq(share))
+                    .filter(Share::goal_id.eq(goal))
+                    .filter(Share::contribution_id.eq(contribution))
+                    .delete()
+                    .await?;
+            }
 
             if payment.refunded().await? >= payment.amount {
                 Self::take_back_what_was_paid_for(payment).await?;

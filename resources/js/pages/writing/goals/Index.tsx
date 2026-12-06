@@ -19,6 +19,9 @@ interface Goal {
     funded_at: string | null;
     /** Readers gave to this goal, so it keeps its place in the queue. */
     has_money: boolean;
+    cancelled_at: string | null;
+    /** How many contributions still count for the goal. For a cancelled goal they are on their way back. */
+    to_give_back: number;
     /** The chapter that came from the goal, once the writer said which one it is. */
     chapter: { title: string; state: PublishState } | null;
 }
@@ -32,6 +35,17 @@ interface Props {
 
 /** Where a goal stands, to follow its amount. */
 function standing(goal: Goal, collects: boolean) {
+    if (goal.cancelled_at !== null) {
+        const back =
+            goal.to_give_back === 0
+                ? 'What readers gave went back to them.'
+                : goal.to_give_back === 1
+                  ? 'One contribution is still on its way back.'
+                  : `${goal.to_give_back} contributions are still on their way back.`;
+
+        return `Cancelled on ${formatDate(goal.cancelled_at)}. ${back}`;
+    }
+
     if (goal.funded_at !== null) {
         return `Reached on ${formatDate(goal.funded_at)}`;
     }
@@ -63,7 +77,7 @@ export default function Index({ story, goals, waiting }: Props) {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const base = `/writing/stories/${story.id}`;
-    const collecting = goals.findIndex((goal) => goal.funded_at === null);
+    const collecting = goals.findIndex((goal) => goal.funded_at === null && goal.cancelled_at === null);
 
     /** Whether the goal at this place can swap with the one at the other place. */
     function canMove(index: number, to: number) {
@@ -128,7 +142,7 @@ export default function Index({ story, goals, waiting }: Props) {
                                     {formatMoney(goal.minimum, goal.currency)} at a time
                                 </span>
                                 <span className="text-sm text-zinc-600">{standing(goal, index === collecting)}</span>
-                                {goal.funded_at !== null && (
+                                {goal.funded_at !== null && goal.cancelled_at === null && (
                                     <span className="max-w-xl text-sm text-zinc-600">{chapterNote(goal)}</span>
                                 )}
                                 {goal.description && (
