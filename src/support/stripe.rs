@@ -115,6 +115,9 @@ pub struct Invoice {
     pub number: Option<String>,
     pub currency: String,
     pub amount_paid: u32,
+    /// The page Stripe keeps for the invoice, with the receipt to download. The address stops working after a while.
+    #[serde(default)]
+    pub hosted_invoice_url: Option<String>,
     #[serde(default)]
     pub status_transitions: StatusTransitions,
     #[serde(default)]
@@ -485,4 +488,14 @@ pub async fn forget_payment_method(payment_method: &str) -> laravel::Result<()> 
         .await?;
 
     Ok(())
+}
+
+pub async fn invoice(id: &str) -> laravel::Result<Option<Invoice>> {
+    let response = api()?.get(format!("/invoices/{id}")).await?;
+
+    if response.status() == 404 {
+        return Ok(None);
+    }
+
+    Ok(Some(response.ensure_successful()?.json()?))
 }

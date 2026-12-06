@@ -115,13 +115,18 @@ export default function Index({ memberships }: { memberships: Membership[] }) {
                     ))}
                 </ul>
             )}
-            {memberships.some((membership) => membership.state !== 'ended') && (
-                <p>
-                    <Link
-                        href="/payment-method/edit"
-                        className="text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
-                    >
-                        Change your payment method
+            {memberships.length > 0 && (
+                <p className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                    {memberships.some((membership) => membership.state !== 'ended') && (
+                        <Link
+                            href="/payment-method/edit"
+                            className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
+                        >
+                            Change your payment method
+                        </Link>
+                    )}
+                    <Link href="/payments" className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
+                        Your payments and receipts
                     </Link>
                 </p>
             )}

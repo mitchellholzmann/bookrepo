@@ -1,0 +1,160 @@
+use app::models::{Membership, Payment, Tier, User, Writer};
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+fn taking_payments() -> Application {
+    app::testing::configure()
+        .with_envs([("STRIPE_KEY", "pk_test_example"), ("STRIPE_SECRET", "sk_test_example")])
+        .create()
+}
+
+/// A reader with a membership of the writer with this pen name.
+async fn member_of(reader: &User, pen_name: &str) -> laravel::Result<Membership> {
+    let writer = create!(Writer::factory() { pen_name: pen_name }).await?;
+    let tier = create!(Tier::factory() { writer: &writer }).await?;
+
+    create!(Membership::factory() { user: reader, tier: &tier }).await
+}
+
+/// A payment for a membership, some days ago.
+async fn paid(membership: &Membership, amount: u32, days_ago: i64) -> laravel::Result<Payment> {
+    let tier = membership.tier().first_or_fail().await?;
+
+    create!(Payment::factory() {
+        user_id: membership.user_id,
+        writer_id: tier.writer_id,
+        membership: membership,
+        amount: amount,
+        currency: "eur",
+        paid_at: laravel::now().minus(days_ago.days()).timestamp(),
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_reader_sees_what_they_paid_with_the_newest_first(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let of_ada = member_of(&reader, "Ada Quill").await?;
+    let of_cy = member_of(&reader, "Cy Marlow").await?;
+    let someone_else = User::factory().create().await?;
+    let of_someone_else = member_of(&someone_else, "Bo Reed").await?;
+
+    let older = paid(&of_ada, 500, 31).await?;
+    let newest = paid(&of_cy, 1250, 1).await?;
+    paid(&of_someone_else, 900, 2).await?;
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("payments/Index")
+        .has_count("payments.data", 2)
+        .equals("payments.data.0.id", newest.id)
+        .equals("payments.data.0.writer", "Cy Marlow")
+        .equals("payments.data.0.amount", 1250)
+        .equals("payments.data.0.currency", "eur")
+        .has("payments.data.0.paid_at")
+        .equals("payments.data.1.id", older.id)
+        .equals("payments.data.1.writer", "Ada Quill");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_payments_are_for_readers_who_are_logged_in(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+
+    app.get("/payments").await.assert_redirect_to("/login");
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_payments_come_twenty_to_a_page(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+
+    for month in 0..21 {
+        paid(&membership, 500, month * 30).await?;
+    }
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 20)
+        .has("payments.next_page_url");
+    app.get("/payments?page=2")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_reader_goes_on_to_the_receipt_that_stripe_keeps(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+    let payment = create!(Payment::factory() {
+        user: &reader,
+        membership: &membership,
+        stripe_invoice_id: "in_ben",
+    })
+    .await?;
+    let http = client::fake()
+        .with(
+            "api.stripe.com/v1/invoices/in_ben",
+            json!({
+                "id": "in_ben",
+                "number": "TEST-0001",
+                "currency": "eur",
+                "amount_paid": 500,
+                "hosted_invoice_url": "https://invoice.stripe.com/i/acct_test/test_example",
+            }),
+        )
+        .prevent_stray_requests();
+
+    app.get(format!("/payments/{}/receipt", payment.id))
+        .acting_as(&reader)
+        .await
+        .assert_redirect_to("https://invoice.stripe.com/i/acct_test/test_example");
+
+    assert_eq!(http.sent().len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_receipt_is_only_for_the_reader_who_paid(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let someone_else = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+    let payment = create!(Payment::factory() {
+        user: &reader,
+        membership: &membership,
+        stripe_invoice_id: "in_gone",
+    })
+    .await?;
+    let receipt = format!("/payments/{}/receipt", payment.id);
+    let http = client::fake()
+        .with("api.stripe.com/v1/invoices/in_gone", client::response().status(404))
+        .prevent_stray_requests();
+
+    app.get(&receipt).await.assert_redirect_to("/login");
+    app.get(&receipt).acting_as(&someone_else).await.assert_forbidden();
+    http.assert_nothing_sent();
+
+    // Stripe no longer knows the invoice.
+    app.get(&receipt).acting_as(&reader).await.assert_not_found();
+
+    Ok(())
+}

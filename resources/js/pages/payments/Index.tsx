@@ -1,0 +1,90 @@
+import { Link } from '@inertiajs/react';
+
+import AppLayout from '../../layouts/AppLayout';
+import { formatDate } from '../../lib/dates';
+import { formatMoney } from '../../lib/money';
+
+interface Payment {
+    id: number;
+    amount: number;
+    currency: string;
+    paid_at: string;
+    /** The pen name of the writer the money went to. */
+    writer: string;
+}
+
+interface Props {
+    payments: {
+        data: Payment[];
+        current_page: number;
+        prev_page_url: string | null;
+        next_page_url: string | null;
+    };
+}
+
+const pageLink = 'font-medium underline underline-offset-4';
+
+export default function Index({ payments }: Props) {
+    return (
+        <AppLayout>
+            <p className="text-sm">
+                <Link href="/support" className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
+                    Your support
+                </Link>
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight">Your payments</h1>
+            {payments.data.length > 0 ? (
+                <>
+                    <p className="max-w-xl text-zinc-600">
+                        Every payment has a receipt. It opens on a page of Stripe, the company that handles the
+                        payments, where you can download it.
+                    </p>
+                    <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+                        {payments.data.map((payment) => (
+                            <li key={payment.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                                <div className="flex min-w-0 flex-col">
+                                    <span className="font-medium">
+                                        {formatMoney(payment.amount, payment.currency)} for your membership of{' '}
+                                        {payment.writer}
+                                    </span>
+                                    <span className="text-sm text-zinc-600">{formatDate(payment.paid_at)}</span>
+                                </div>
+                                {/* The receipt is on another site, so this is a plain link that leaves the page. */}
+                                <a
+                                    href={`/payments/${payment.id}/receipt`}
+                                    className="shrink-0 text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
+                                >
+                                    Receipt
+                                    <span className="sr-only">
+                                        {' '}
+                                        of {formatDate(payment.paid_at)} for {payment.writer}
+                                    </span>
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            ) : (
+                <p className="text-zinc-600">
+                    {payments.current_page > 1 ? 'There are no more payments.' : 'You have not paid for anything yet.'}
+                </p>
+            )}
+            {(payments.prev_page_url || payments.next_page_url) && (
+                <nav aria-label="Pages of your payments" className="flex justify-between gap-6 text-sm">
+                    {payments.prev_page_url ? (
+                        <Link href={payments.prev_page_url} className={pageLink}>
+                            Newer payments
+                        </Link>
+                    ) : (
+                        <span />
+                    )}
+                    {payments.next_page_url && (
+                        <Link href={payments.next_page_url} className={pageLink}>
+                            Older payments
+                        </Link>
+                    )}
+                </nav>
+            )}
+        </AppLayout>
+    );
+}

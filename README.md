@@ -29,6 +29,7 @@ What works today:
 - A page where a reader sees their memberships, stops one, or lets a stopped one go on
 - Changing a membership to another tier: a higher one counts at once, a lower one when the paid month is over
 - Changing the card or other payment method that the memberships of a reader are paid with
+- A page with what a reader has paid, with a receipt for every payment
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Blog posts that are kept for readers with a tier
@@ -38,7 +39,7 @@ What works today:
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Receipts, and emails about payments that failed
+- Receipts by email, and emails about payments that failed
 - One-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books
