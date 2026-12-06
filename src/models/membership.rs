@@ -1,7 +1,9 @@
+use laravel::auth::policy;
 use laravel::db::Condition;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::models::{AccessGrant, Tier, User};
 use crate::support::stripe::Subscription;
@@ -36,9 +38,36 @@ impl Membership {
     /// How long a reader keeps their tier while Stripe collects a payment that is due.
     const GRACE_DAYS: i64 = 3;
 
+    /// The states Stripe gives a subscription that has not come to an end.
+    const RUNNING: [&str; 3] = ["active", "trialing", "past_due"];
+
+    /// The states of a subscription whose first payment never came through.
+    const NEVER_PAID: [&str; 2] = ["incomplete", "incomplete_expired"];
+
     /// Memberships that have not come to an end.
     pub fn is_running() -> Condition {
-        Membership::status.is_in(["active", "trialing", "past_due"])
+        Membership::status.is_in(Self::RUNNING)
+    }
+
+    /// Memberships that a reader paid for at least once.
+    pub fn has_started() -> Condition {
+        Membership::status.is_not_in(Self::NEVER_PAID)
+    }
+
+    pub fn runs(&self) -> bool {
+        Self::RUNNING.contains(&self.status.as_str())
+    }
+
+    pub fn state(&self) -> MembershipState {
+        if !self.runs() {
+            MembershipState::Ended
+        } else if self.cancel_at_period_end {
+            MembershipState::Stopping
+        } else if self.status == "past_due" {
+            MembershipState::PaymentFailed
+        } else {
+            MembershipState::Running
+        }
     }
 
     /// Brings a membership, and the tier it gives, in line with what Stripe says about its subscription.
@@ -106,6 +135,27 @@ impl Membership {
             && Tier::query().filter(Tier::id.eq(tier_id)).exists().await?;
 
         Ok(known.then_some((user_id, tier_id)))
+    }
+}
+
+/// Where a membership stands, the way a reader is told about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MembershipState {
+    Running,
+    /// The reader stopped. The membership ends when the paid month is over.
+    Stopping,
+    /// The payment for this month has not come through yet.
+    PaymentFailed,
+    Ended,
+}
+
+pub struct MembershipPolicy;
+
+#[policy]
+impl MembershipPolicy {
+    pub async fn update(user: &User, membership: &Membership) -> laravel::Result<bool> {
+        Ok(membership.user_id == user.id)
     }
 }
 

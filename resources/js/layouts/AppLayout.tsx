@@ -12,7 +12,10 @@ const guestLinks = [
     { href: '/sign-up', label: 'Sign up' },
 ];
 
-const readerLinks = [{ href: '/following', label: 'Following' }];
+const readerLinks = [
+    { href: '/following', label: 'Following' },
+    { href: '/support', label: 'Your support' },
+];
 
 const writerLinks = [
     { href: '/writing/stories', label: 'Your stories' },

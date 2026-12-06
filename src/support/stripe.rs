@@ -141,6 +141,18 @@ pub async fn start_membership_checkout(
     Ok(session)
 }
 
+/// Lets a subscription end when the paid month is over, or lets it go on after all.
+pub async fn stop_at_period_end(subscription: &str, stop: bool) -> laravel::Result<Subscription> {
+    let subscription = api()?
+        .post(format!("/subscriptions/{subscription}"))
+        .form([("cancel_at_period_end", stop.to_string())])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(subscription)
+}
+
 /// The checkout with this id, with its subscription. Stripe does not know every id a visitor can make up.
 pub async fn checkout_session(id: &str) -> laravel::Result<Option<CheckoutSession>> {
     let well_formed = id.starts_with("cs_")
