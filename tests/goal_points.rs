@@ -203,6 +203,7 @@ async fn a_reader_puts_points_into_the_goal_that_collects(app: Application) -> l
 
     assert_eq!(collected(&extra).await?, 300);
     assert_eq!(collected(&later).await?, 0);
+    assert_eq!(Goal::find_or_fail(extra.id).await?.collected_in_points().await?, 300);
     assert_eq!(balance(&reader, &story).await?, 4);
 
     app.assert_database_has(
@@ -382,6 +383,37 @@ async fn points_need_an_account_and_a_goal_that_collects(app: Application) -> la
         .assert_redirect_to("/login");
 
     assert_eq!(balance(&reader, &story).await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_writer_sees_which_part_of_a_goal_came_as_points(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let extra = goal(&story, 1, "An extra chapter", 5000).await?;
+    paid(&extra, 500, "pi_before").await?;
+    let reader = reader_with(7, &story, 60).await?;
+
+    put_in(&app, &reader, &story, 3).await;
+
+    app.get(format!("/writing/stories/{}/goals", story.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("goals.0.collected", 800)
+        .equals("goals.0.in_points", 300);
+
+    // Money goes back as money, and points as points.
+    app.get(format!(
+        "/writing/stories/{}/goals/{}/cancellation/create",
+        story.id, extra.id
+    ))
+    .acting_as(&user)
+    .await
+    .assert_inertia()
+    .equals("contributions", 1)
+    .equals("amount", 500)
+    .equals("points", 3);
 
     Ok(())
 }

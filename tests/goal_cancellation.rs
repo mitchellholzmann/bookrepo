@@ -12,7 +12,7 @@ use serde_json::Value;
 use spatie_laravel_stripe_webhooks::webhook_client::WebhookCall;
 use spatie_permission::HasRoles;
 
-const CANCELLED: &str = "The goal is cancelled. The readers who gave get their money back and an email about it.";
+const CANCELLED: &str = "The goal is cancelled. The readers who gave get back what they gave, and an email about it.";
 
 fn taking_payments() -> Application {
     app::testing::configure()

@@ -58,6 +58,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> la
             "minimum": goal.minimum,
             "currency": goal.currency,
             "collected": goal.collected().await?,
+            "in_points": goal.collected_in_points().await?,
             "funded_at": goal.funded_at,
             "has_money": goal.has_money().await?,
             "cancelled_at": goal.cancelled_at,

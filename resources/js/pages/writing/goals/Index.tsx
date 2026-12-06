@@ -15,6 +15,8 @@ interface Goal {
     currency: string;
     /** What readers brought together so far, in cents. */
     collected: number;
+    /** The part of that which came as points, in cents. Points bring in no money. */
+    in_points: number;
     /** Set when readers brought the whole amount together. */
     funded_at: string | null;
     /** Readers gave to this goal, so it keeps its place in the queue. */
@@ -122,7 +124,8 @@ export default function Index({ story, goals, waiting }: Props) {
             <p className="max-w-xl text-zinc-600">
                 Readers bring the amount of a goal together for an extra chapter. The goals form a queue: the first one
                 collects, and the next one starts when it is reached. A goal that readers gave to keeps its place and
-                its amount.
+                its amount. Members can also fill a goal with the points of their tier, and that part brings in no
+                money.
             </p>
             {goals.length === 0 ? (
                 <p className="text-zinc-600">This story has no goals yet.</p>
@@ -142,6 +145,12 @@ export default function Index({ story, goals, waiting }: Props) {
                                     {formatMoney(goal.minimum, goal.currency)} at a time
                                 </span>
                                 <span className="text-sm text-zinc-600">{standing(goal, index === collecting)}</span>
+                                {goal.in_points > 0 && goal.cancelled_at === null && (
+                                    <span className="max-w-xl text-sm text-zinc-600">
+                                        {formatMoney(goal.in_points, goal.currency)} of what came in is points of
+                                        members, which bring in no money
+                                    </span>
+                                )}
                                 {goal.funded_at !== null && goal.cancelled_at === null && (
                                     <span className="max-w-xl text-sm text-zinc-600">{chapterNote(goal)}</span>
                                 )}

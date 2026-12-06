@@ -392,6 +392,25 @@ impl Goal {
         Ok(self.target.saturating_sub(self.collected().await?) / Share::CENTS_PER_POINT)
     }
 
+    /// The part of what readers brought together that came as points, in cents. It brings the writer no money.
+    pub async fn collected_in_points(&self) -> laravel::Result<u32> {
+        let points: Option<i64> = self
+            .shares()
+            .has_where(Share::contribution, Contribution::points.gt(0))
+            .sum(Share::amount)
+            .await?;
+
+        Ok(points.and_then(|points| u32::try_from(points).ok()).unwrap_or_default())
+    }
+
+    /// How many of the contributions that count for this goal were made with points.
+    pub async fn contributions_with_points(&self) -> laravel::Result<u64> {
+        self.shares()
+            .has_where(Share::contribution, Contribution::points.gt(0))
+            .count()
+            .await
+    }
+
     /// What readers brought together for this goal so far, in cents.
     pub async fn collected(&self) -> laravel::Result<u32> {
         let collected: Option<i64> = self.shares().sum(Share::amount).await?;

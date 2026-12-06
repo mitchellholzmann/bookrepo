@@ -19,7 +19,8 @@ pub async fn create(Authenticated(user): Authenticated<User>, story: Story, goal
             .into_response());
     }
 
-    let given: Option<i64> = goal.shares().sum(Share::amount).await?;
+    let in_points = goal.collected_in_points().await?;
+    let with_points = goal.contributions_with_points().await?;
 
     head::merge(Head::new().title(format!("Cancel {}", goal.title)));
 
@@ -33,8 +34,10 @@ pub async fn create(Authenticated(user): Authenticated<User>, story: Story, goal
                 "currency": goal.currency,
                 "reached": goal.funded_at.is_some(),
             }),
-            contributions => goal.shares().count().await?,
-            amount => given.unwrap_or_default(),
+            // What was paid with money goes back as money, and points go back as points.
+            contributions => goal.shares().count().await?.saturating_sub(with_points),
+            amount => goal.collected().await?.saturating_sub(in_points),
+            points => in_points / Share::CENTS_PER_POINT,
         },
     )
     .into_response())
@@ -62,6 +65,6 @@ pub async fn store(
 
     Ok(redirect!(goals::index, &story).with(
         "status",
-        "The goal is cancelled. The readers who gave get their money back and an email about it.",
+        "The goal is cancelled. The readers who gave get back what they gave, and an email about it.",
     ))
 }
