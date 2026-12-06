@@ -79,7 +79,8 @@ async fn the_writer_page_lists_the_tiers_a_reader_can_become_a_member_of(app: Ap
         .acting_as(&reader)
         .await
         .assert_inertia()
-        .equals("tier", "Patron");
+        .equals("tier", "Patron")
+        .equals("member", false);
 
     Ok(())
 }

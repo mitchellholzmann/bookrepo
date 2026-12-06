@@ -53,6 +53,15 @@ impl User {
             .first()
             .await
     }
+
+    /// Whether this reader pays a writer for a membership that has not come to an end.
+    pub async fn is_member_of(&self, writer_id: u64) -> laravel::Result<bool> {
+        self.memberships()
+            .filter(Membership::is_running())
+            .has_where(Membership::tier, Tier::writer_id.eq(writer_id))
+            .exists()
+            .await
+    }
 }
 
 impl From<&User> for Address {

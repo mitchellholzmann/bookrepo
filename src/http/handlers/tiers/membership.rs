@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::config::services::Stripe;
 use crate::http::handlers::writers;
-use crate::models::{Membership, Tier, User, Writer};
+use crate::models::{Membership, Tier, User};
 use crate::support::stripe;
 
 #[laravel::query]
@@ -28,7 +28,7 @@ pub async fn create(
 
     let writer = tier.writer().first_or_fail().await?;
 
-    if is_member(&user, &writer).await? {
+    if user.is_member_of(writer.id).await? {
         let status = format!("You already are a member of {}.", writer.pen_name);
 
         return Ok(redirect!(writers::show, &writer).with("status", status).into_response());
@@ -113,12 +113,4 @@ pub async fn show(
     );
 
     Ok(redirect!(writers::show, &writer).with("status", status))
-}
-
-async fn is_member(user: &User, writer: &Writer) -> laravel::Result<bool> {
-    user.memberships()
-        .filter(Membership::is_running())
-        .has_where(Membership::tier, Tier::writer_id.eq(writer.id))
-        .exists()
-        .await
 }

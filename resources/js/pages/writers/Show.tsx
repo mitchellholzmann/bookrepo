@@ -22,9 +22,11 @@ interface Props {
     }[];
     /** The tier the reader has with this writer. */
     tier: string | null;
+    /** The reader pays this writer for a membership. */
+    member: boolean;
 }
 
-export default function Show({ writer, stories, tiers, tier: ownTier }: Props) {
+export default function Show({ writer, stories, tiers, tier: ownTier, member }: Props) {
     return (
         <AppLayout>
             <div className="flex items-center gap-6">
@@ -53,6 +55,14 @@ export default function Show({ writer, stories, tiers, tier: ownTier }: Props) {
                         {ownTier
                             ? `You have the tier ${ownTier}.`
                             : 'Become a member and pay every month. You can stop whenever you like.'}
+                        {member && (
+                            <>
+                                {' '}
+                                <Link href="/support" className="underline underline-offset-4 hover:text-zinc-900">
+                                    See or stop your membership
+                                </Link>
+                            </>
+                        )}
                     </p>
                     <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
                         {tiers.map((tier) => (

@@ -218,3 +218,27 @@ async fn only_a_running_membership_of_the_reader_can_be_stopped(app: Application
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_page_of_a_writer_knows_who_pays_for_a_membership(app: Application) -> laravel::Result<()> {
+    let (reader, tier, _) = member().await?;
+    let who_stopped_long_ago = User::factory().create().await?;
+    create!(Membership::factory() { user: &who_stopped_long_ago, tier: &tier, status: "canceled" }).await?;
+
+    app.get("/writers/ada-quill")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("member", true);
+    app.get("/writers/ada-quill")
+        .acting_as(&who_stopped_long_ago)
+        .await
+        .assert_inertia()
+        .equals("member", false);
+    app.get("/writers/ada-quill")
+        .await
+        .assert_inertia()
+        .equals("member", false);
+
+    Ok(())
+}

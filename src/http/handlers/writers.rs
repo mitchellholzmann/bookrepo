@@ -10,9 +10,12 @@ use crate::models::{Tier, User, Writer};
 
 pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> laravel::Result<Page> {
     let reader = auth.user().await?;
-    let tier = match &reader {
-        Some(reader) => reader.tier_with(writer.id).await?,
-        None => None,
+    let (tier, member) = match &reader {
+        Some(reader) => (
+            reader.tier_with(writer.id).await?,
+            reader.is_member_of(writer.id).await?,
+        ),
+        None => (None, false),
     };
 
     head::merge(Head::new().title(&writer.pen_name));
@@ -28,6 +31,7 @@ pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> 
             stories => stories::cards(&writer).await?,
             tiers => tiers_for_sale(&writer, &stripe).await?,
             tier => tier.map(|tier| tier.name),
+            member,
         },
     ))
 }
