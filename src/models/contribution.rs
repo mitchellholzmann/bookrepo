@@ -181,6 +181,14 @@ impl Goal {
 }
 
 impl Story {
+    /// Whether someone gave for the goals of this story.
+    pub async fn has_contributions(&self) -> laravel::Result<bool> {
+        Contribution::query()
+            .filter(Contribution::story_id.eq(self.id))
+            .exists()
+            .await
+    }
+
     /// The goal that collects: the first one in the queue that readers have not brought together yet.
     pub async fn collecting_goal(&self) -> laravel::Result<Option<Goal>> {
         self.goals()

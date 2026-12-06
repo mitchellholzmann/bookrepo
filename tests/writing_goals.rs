@@ -421,3 +421,29 @@ async fn a_goal_that_readers_gave_to_keeps_its_place_in_the_queue(app: Applicati
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_story_that_readers_gave_to_cannot_be_deleted(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let goal = goal(&story, 1, "An extra chapter").await?;
+    let address = format!("/writing/stories/{}", story.id);
+
+    app.get(format!("{address}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("given_to", false);
+
+    given(&goal, 1200).await?;
+
+    app.get(format!("{address}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("given_to", true);
+    app.delete(&address).acting_as(&user).await.assert_invalid(&["story"]);
+
+    app.assert_database_has("stories", json!({ "id": story.id })).await;
+
+    Ok(())
+}

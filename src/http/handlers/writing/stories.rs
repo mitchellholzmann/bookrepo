@@ -122,6 +122,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> lar
                 "cover_url": story.cover_url().await?,
             }),
             bought => story.is_bought().await?,
+            given_to => story.has_contributions().await?,
         },
     ))
 }
@@ -138,6 +139,9 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story) -> 
     // Readers who paid to read it for good would lose it.
     if story.is_bought().await? {
         invalid!(story => "This story cannot be deleted, because readers have bought it or chapters of it.");
+    }
+    if story.has_contributions().await? {
+        invalid!(story => "This story cannot be deleted, because readers gave to its chapter goals.");
     }
 
     story.delete().await?;

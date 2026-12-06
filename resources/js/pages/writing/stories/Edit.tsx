@@ -19,9 +19,11 @@ interface Props {
     };
     /** A reader paid for this story or for one of its chapters. */
     bought: boolean;
+    /** Someone gave for the chapter goals of this story. */
+    given_to: boolean;
 }
 
-export default function Edit({ story, bought }: Props) {
+export default function Edit({ story, bought, given_to }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -115,13 +117,15 @@ export default function Edit({ story, bought }: Props) {
                     )}
                 </div>
             </section>
-            {bought ? (
+            {bought || given_to ? (
                 <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
                     <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
                         Delete this story
                     </h2>
                     <p className="text-sm text-zinc-600">
-                        This story cannot be deleted, because readers have bought it or chapters of it.
+                        {bought
+                            ? 'This story cannot be deleted, because readers have bought it or chapters of it.'
+                            : 'This story cannot be deleted, because readers gave to its chapter goals.'}
                     </p>
                 </section>
             ) : (
