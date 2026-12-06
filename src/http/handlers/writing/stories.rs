@@ -2,6 +2,7 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{Chapter, Story, StoryPolicy, StoryStatus, User};
@@ -118,6 +119,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> lar
                 "status": story.status,
                 "cover_url": story.cover_url().await?,
             }),
+            bought => story.is_bought().await?,
         },
     ))
 }
@@ -130,6 +132,11 @@ pub async fn update(mut story: Story, Valid(form): Valid<EditStory>) -> laravel:
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Redirect> {
     user.authorize(StoryPolicy::delete, &story).await?;
+
+    // Readers who paid to read it for good would lose it.
+    if story.is_bought().await? {
+        invalid!(story => "This story cannot be deleted, because readers have bought it or chapters of it.");
+    }
 
     story.delete().await?;
 

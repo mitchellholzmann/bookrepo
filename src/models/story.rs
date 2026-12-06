@@ -10,7 +10,9 @@ use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_permission::HasRoles;
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Audience, Chapter, ChapterLine, ListedChapter, ReleaseMode, Role, TierWait, User, Writer};
+use crate::models::{
+    Audience, Chapter, ChapterLine, ListedChapter, Lock, Purchase, ReleaseMode, Role, TierWait, User, Writer,
+};
 
 #[model(hooks)]
 pub struct Story {
@@ -81,14 +83,38 @@ impl Story {
     /// The chapters that are out, in reading order, with what keeps this reader from opening each.
     pub async fn chapters_for(&self, reader: Option<&User>) -> laravel::Result<Vec<ListedChapter>> {
         let chapters = self.chapters_out().await?;
-        let audience = self.audience_of(reader).await?;
-        let locks = self.release_mode.locks(audience, &chapters);
+        let locks = self.locks_for(reader, &chapters).await?;
 
         Ok(chapters
             .into_iter()
             .zip(locks)
             .map(|(line, lock)| ListedChapter { line, lock })
             .collect())
+    }
+
+    /// What keeps a reader from opening each of the chapters that are out, given in reading order.
+    /// A chapter the reader bought is open to them, and so is every chapter of a story they bought.
+    /// A chapter that is kept for a tier is never sold, so it stays with that tier.
+    pub async fn locks_for(
+        &self,
+        reader: Option<&User>,
+        chapters: &[ChapterLine],
+    ) -> laravel::Result<Vec<Option<Lock>>> {
+        let audience = self.audience_of(reader).await?;
+        let mut locks = self.release_mode.locks(audience, chapters);
+
+        let Some(reader) = reader.filter(|_| locks.iter().any(Option::is_some)) else {
+            return Ok(locks);
+        };
+        let bought = Purchase::of(reader, self).await?;
+
+        for (chapter, lock) in chapters.iter().zip(&mut locks) {
+            if lock.as_ref().is_some_and(Lock::is_for_sale) && bought.covers(chapter.id) {
+                *lock = None;
+            }
+        }
+
+        Ok(locks)
     }
 
     /// Readers without a tier.

@@ -92,6 +92,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, chapte
                 "minimum_tier_id": chapter.minimum_tier_id,
             }),
             tiers => tiers::options(story.writer_id).await?,
+            bought => chapter.is_bought().await?,
         },
     ))
 }
@@ -118,6 +119,11 @@ pub async fn destroy(
     chapter: Chapter,
 ) -> laravel::Result<Redirect> {
     user.authorize(StoryPolicy::update, &story).await?;
+
+    // Readers who paid to read it for good would lose it.
+    if chapter.is_bought().await? {
+        invalid!(chapter => "This chapter cannot be deleted, because readers have bought it.");
+    }
 
     chapter.delete().await?;
 

@@ -24,9 +24,11 @@ interface Props {
         minimum_tier_id: number | null;
     };
     tiers: { id: number; name: string }[];
+    /** A reader paid for this chapter by itself. */
+    bought: boolean;
 }
 
-export default function Edit({ story, chapter, tiers }: Props) {
+export default function Edit({ story, chapter, tiers, bought }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -65,12 +67,23 @@ export default function Edit({ story, chapter, tiers }: Props) {
                     </>
                 )}
             </Form>
-            <DeleteSection
-                action={`/writing/stories/${story.id}/chapters/${chapter.id}`}
-                heading="Delete this chapter"
-                warning="A deleted chapter cannot be brought back."
-                label="Delete chapter"
-            />
+            {bought ? (
+                <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
+                    <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
+                        Delete this chapter
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        This chapter cannot be deleted, because readers have bought it.
+                    </p>
+                </section>
+            ) : (
+                <DeleteSection
+                    action={`/writing/stories/${story.id}/chapters/${chapter.id}`}
+                    heading="Delete this chapter"
+                    warning="A deleted chapter cannot be brought back."
+                    label="Delete chapter"
+                />
+            )}
         </AppLayout>
     );
 }

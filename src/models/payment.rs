@@ -4,10 +4,11 @@ use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, facto
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Donation, Membership, User, Writer};
+use crate::models::{Donation, Membership, Purchase, User, Writer};
 use crate::support::stripe::{self, Invoice};
 
-/// Money that someone paid and that Stripe collected, for a month of a membership or as a donation.
+/// Money that someone paid and that Stripe collected: for a month of a membership, as a donation,
+/// or for a chapter or a story that was bought.
 /// A payment is written once and never changed.
 #[model]
 pub struct Payment {
@@ -18,6 +19,7 @@ pub struct Payment {
     pub writer_id: u64,
     pub membership_id: Option<u64>,
     pub donation_id: Option<u64>,
+    pub purchase_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
     /// Stripe makes an invoice for a month of a membership.
@@ -38,6 +40,8 @@ pub struct Payment {
     pub membership: BelongsTo<Option<Membership>>,
     #[belongs_to]
     pub donation: BelongsTo<Option<Donation>>,
+    #[belongs_to]
+    pub purchase: BelongsTo<Option<Purchase>>,
 }
 
 impl Payment {

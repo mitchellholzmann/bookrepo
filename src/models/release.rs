@@ -40,6 +40,13 @@ pub enum Lock {
     Tier(String),
 }
 
+impl Lock {
+    /// A chapter that only waits can be bought. One that is kept for a tier cannot.
+    pub fn is_for_sale(&self) -> bool {
+        !matches!(self, Self::Tier(_))
+    }
+}
+
 impl ReleaseMode {
     /// What keeps an audience from opening each of the chapters that are out, given in reading order.
     pub fn locks(self, audience: Audience, chapters: &[ChapterLine]) -> Vec<Option<Lock>> {

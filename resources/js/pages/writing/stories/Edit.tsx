@@ -17,9 +17,11 @@ interface Props {
         status: StoryStatus;
         cover_url: string | null;
     };
+    /** A reader paid for this story or for one of its chapters. */
+    bought: boolean;
 }
 
-export default function Edit({ story }: Props) {
+export default function Edit({ story, bought }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -113,12 +115,23 @@ export default function Edit({ story }: Props) {
                     )}
                 </div>
             </section>
-            <DeleteSection
-                action={`/writing/stories/${story.id}`}
-                heading="Delete this story"
-                warning="A deleted story cannot be brought back."
-                label="Delete story"
-            />
+            {bought ? (
+                <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
+                    <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
+                        Delete this story
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        This story cannot be deleted, because readers have bought it or chapters of it.
+                    </p>
+                </section>
+            ) : (
+                <DeleteSection
+                    action={`/writing/stories/${story.id}`}
+                    heading="Delete this story"
+                    warning="A deleted story cannot be brought back."
+                    label="Delete story"
+                />
+            )}
         </AppLayout>
     );
 }

@@ -5,6 +5,7 @@ mod membership;
 mod payment;
 mod post;
 mod publish_state;
+mod purchase;
 mod release;
 mod role;
 mod site_settings;
@@ -20,6 +21,7 @@ pub use membership::{Membership, MembershipFactory, MembershipPolicy, Membership
 pub use payment::{Payment, PaymentFactory, PaymentLine, PaymentPolicy};
 pub use post::{Post, PostFactory, PostLine, PostPolicy};
 pub use publish_state::PublishState;
+pub use purchase::{Bought, Purchase, PurchaseFactory};
 pub use release::{Audience, ListedChapter, Lock, ReleaseMode, TierWait};
 pub use role::Role;
 pub use site_settings::SiteSettings;

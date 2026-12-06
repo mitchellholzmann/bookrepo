@@ -14,8 +14,7 @@ pub async fn show(auth: Auth<User>, story: Story, chapter: Chapter) -> laravel::
     let previous = index.checked_sub(1).and_then(|before| chapters.get(before));
     let next = chapters.get(index + 1);
 
-    let audience = story.audience_of(reader.as_ref()).await?;
-    let lock = story.release_mode.locks(audience, &chapters).swap_remove(index);
+    let lock = story.locks_for(reader.as_ref(), &chapters).await?.swap_remove(index);
 
     head::merge(Head::new().title(format!("{} · {}", chapter.title, story.title)));
 
