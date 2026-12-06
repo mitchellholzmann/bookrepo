@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordRefund;
-use app::mail::PaymentRefunded;
+use app::mail::{MembershipOver, PaymentRefunded};
 use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, Tier, User, Writer};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
@@ -492,6 +492,8 @@ async fn a_member_hears_that_the_membership_ended_with_the_refund(app: Applicati
             .html()
             .is_some_and(|html| html.contains("With the money back, your membership of Ada Quill has ended."))
     });
+    // The email about the refund says it, so there is no second one about the membership.
+    mail.assert_queued_times::<MembershipOver>(0);
 
     Ok(())
 }

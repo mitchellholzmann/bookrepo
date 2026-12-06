@@ -1,0 +1,16 @@
+{#- The email that tells a reader that their membership came to an end. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your membership has ended</h1>
+    <p>{{ why }}</p>
+    <p>You no longer have the tier {{ tier }}, and nothing more is charged for it.</p>
+    <p>You are welcome back whenever you like.</p>
+
+    {{ mail.button("See the tiers of " ~ writer, writer_url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}You get this email because you had a membership of {{ writer }} on {{ app_name }}. What you paid for it is on <a href="{{ payments_url }}">the page with your payments</a>.{% endcall %}
+{% endblock %}

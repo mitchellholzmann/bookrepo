@@ -1,5 +1,7 @@
 use laravel::event::Event;
 
+use crate::models::Ending;
+
 #[derive(Event)]
 pub struct ExampleEvent {
     pub id: u64,
@@ -9,6 +11,13 @@ pub struct ExampleEvent {
 #[derive(Event)]
 pub struct MembershipFellBehind {
     pub membership_id: u64,
+}
+
+/// A membership that was running came to an end.
+#[derive(Event)]
+pub struct MembershipEnded {
+    pub membership_id: u64,
+    pub why: Ending,
 }
 
 /// Someone paid for a donation to a writer.

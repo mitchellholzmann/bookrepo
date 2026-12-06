@@ -2,8 +2,8 @@ use laravel::event::{Event, listener};
 use laravel::mail;
 use laravel::prelude::*;
 
-use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind, PurchasePaid, RefundGiven};
-use crate::mail::{DonationArrived, PaymentFailed, PaymentReceipt, PaymentRefunded};
+use crate::events::{DonationReceived, ExampleEvent, MembershipEnded, MembershipFellBehind, PurchasePaid, RefundGiven};
+use crate::mail::{DonationArrived, MembershipOver, PaymentFailed, PaymentReceipt, PaymentRefunded};
 use crate::models::{Donation, Membership, Payment, Purchase, Refund, Tier, Writer};
 
 #[listener]
@@ -20,6 +20,27 @@ pub async fn tell_the_reader_that_a_payment_failed(event: Event<MembershipFellBe
 
     mail::to(&membership.user)
         .queue(PaymentFailed::new(&membership)?)
+        .await?;
+
+    Ok(())
+}
+
+#[listener]
+pub async fn tell_the_reader_that_a_membership_ended(event: Event<MembershipEnded>) -> laravel::Result<()> {
+    let membership = Membership::query()
+        .with((Membership::user, Membership::tier.with(Tier::writer)))
+        .find_or_fail(event.membership_id)
+        .await?;
+
+    // A reader whose month was given back has read in the email about the refund that the membership ended.
+    if let Some(payment) = membership.newest_payment().await?
+        && payment.refunded().await? >= payment.amount
+    {
+        return Ok(());
+    }
+
+    mail::to(&membership.user)
+        .queue(MembershipOver::new(&membership, event.why)?)
         .await?;
 
     Ok(())

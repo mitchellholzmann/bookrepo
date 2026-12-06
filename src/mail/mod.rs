@@ -4,8 +4,8 @@ use laravel::time::Timestamp;
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{payment_method, payments, receipts, stories, support, writing};
-use crate::models::{ChapterLine, Donation, Membership, Payment, Purchase, Refund, Story, User, Writer};
+use crate::http::handlers::{payment_method, payments, receipts, stories, support, writers, writing};
+use crate::models::{ChapterLine, Donation, Ending, Membership, Payment, Purchase, Refund, Story, User, Writer};
 use crate::support::money;
 
 pub mod smtp;
@@ -239,6 +239,41 @@ impl PaymentFailed {
             tier: membership.tier.name.clone(),
             payment_method_url: route!(payment_method::edit)?,
             support_url: route!(support::index)?,
+        })
+    }
+}
+
+/// Tells a reader that their membership came to an end, and why.
+#[derive(Mailable)]
+#[mail(subject = "Your membership of {writer} has ended")]
+pub struct MembershipOver {
+    pub writer: String,
+    pub tier: String,
+    pub why: String,
+    pub writer_url: String,
+    pub payments_url: String,
+}
+
+impl MembershipOver {
+    /// The membership has to come with its tier and the writer of that tier.
+    pub fn new(membership: &Membership, ending: Ending) -> laravel::Result<Self> {
+        let writer: &Writer = &membership.tier.writer;
+        let name = &writer.pen_name;
+
+        Ok(Self {
+            writer: name.clone(),
+            tier: membership.tier.name.clone(),
+            why: match ending {
+                Ending::PaymentsFailed => {
+                    format!("The payment for your membership of {name} kept failing, so the membership has ended.")
+                }
+                Ending::Stopped => {
+                    format!("You stopped your membership of {name}, and the time you paid for is over now.")
+                }
+                Ending::Other => format!("Your membership of {name} has ended."),
+            },
+            writer_url: route!(writers::show, writer)?,
+            payments_url: route!(payments::index)?,
         })
     }
 }

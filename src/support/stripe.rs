@@ -132,8 +132,17 @@ pub struct Subscription {
     #[serde(default)]
     pub latest_invoice: Option<String>,
     #[serde(default)]
+    pub cancellation_details: Option<CancellationDetails>,
+    #[serde(default)]
     pub metadata: Metadata,
     pub items: Items,
+}
+
+#[derive(Deserialize)]
+pub struct CancellationDetails {
+    /// Why Stripe ended the subscription or is going to: `cancellation_requested` when someone
+    /// asked for it, `payment_failed` when the payment kept failing, or `payment_disputed`.
+    pub reason: Option<String>,
 }
 
 /// What this site wrote on a subscription: who started it and for which tier.

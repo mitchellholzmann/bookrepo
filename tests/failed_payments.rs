@@ -80,7 +80,9 @@ async fn a_reader_is_told_again_when_a_later_payment_fails(_app: Application) ->
 }
 
 #[laravel::test]
-async fn a_membership_that_goes_on_or_ends_sends_nothing(_app: Application) -> laravel::Result<()> {
+async fn a_membership_that_goes_on_or_ends_is_not_reported_as_a_failed_payment(
+    _app: Application,
+) -> laravel::Result<()> {
     let (reader, tier) = reader_and_tier().await?;
     let mail = mail::fake();
 
@@ -88,7 +90,7 @@ async fn a_membership_that_goes_on_or_ends_sends_nothing(_app: Application) -> l
     report(&reader, &tier, "active", 0).await?;
     report(&reader, &tier, "canceled", 5).await?;
 
-    mail.assert_nothing_sent();
+    mail.assert_queued_times::<PaymentFailed>(0);
 
     Ok(())
 }

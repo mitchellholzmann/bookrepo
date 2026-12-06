@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::events::MembershipFellBehind;
+use crate::events::{MembershipEnded, MembershipFellBehind};
 use crate::models::{AccessGrant, Payment, Tier, User};
 use crate::support::stripe::Subscription;
 
@@ -102,10 +102,11 @@ impl Membership {
         let period_start = Timestamp::from_second(item.current_period_start)?;
         let period_end = Timestamp::from_second(item.current_period_end)?;
         let ended_at = subscription.ended_at.map(Timestamp::from_second).transpose()?;
-        let was_behind = Self::query()
-            .filter(Self::stripe_subscription_id.eq(&subscription.id) & Self::status.eq("past_due"))
-            .exists()
+        let before = Self::query()
+            .filter(Self::stripe_subscription_id.eq(&subscription.id))
+            .first()
             .await?;
+        let was_behind = before.as_ref().is_some_and(|before| before.status == "past_due");
 
         let membership = Self::update_or_create(
             Self::stripe_subscription_id.eq(&subscription.id),
@@ -152,6 +153,17 @@ impl Membership {
             .await?;
         }
 
+        if let Some(before) = before.filter(Self::runs)
+            && !membership.runs()
+        {
+            MembershipEnded {
+                membership_id: membership.id,
+                why: Ending::of(&before, subscription),
+            }
+            .dispatch()
+            .await?;
+        }
+
         Ok(Some(membership))
     }
 
@@ -185,6 +197,37 @@ impl Membership {
             && Tier::query().filter(Tier::id.eq(tier_id)).exists().await?;
 
         Ok(known.then_some((user_id, tier_id, next_tier_id)))
+    }
+}
+
+/// Why a membership came to an end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    /// Stripe gave up on a payment that kept failing.
+    PaymentsFailed,
+    /// The reader stopped, and the month they paid for is over.
+    Stopped,
+    /// Anything else, such as someone ending it at Stripe.
+    Other,
+}
+
+impl Ending {
+    /// Reads the reason from what Stripe says about the subscription that ended and
+    /// from the membership as it was before.
+    fn of(before: &Membership, subscription: &Subscription) -> Self {
+        let reason = subscription
+            .cancellation_details
+            .as_ref()
+            .and_then(|details| details.reason.as_deref());
+
+        // Stripe can also leave a subscription that it gave up on as unpaid.
+        if reason == Some("payment_failed") || subscription.status == "unpaid" {
+            Self::PaymentsFailed
+        } else if before.cancel_at_period_end {
+            Self::Stopped
+        } else {
+            Self::Other
+        }
     }
 }
 
