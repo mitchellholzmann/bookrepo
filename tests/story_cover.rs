@@ -146,6 +146,25 @@ async fn deleting_a_story_removes_its_cover(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn deleting_a_writer_removes_the_covers_of_their_stories(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+
+    app.post(format!("/writing/stories/{}/cover", story.id))
+        .acting_as(&user)
+        .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_redirect();
+
+    user.writer().first_or_fail().await?.delete().await?;
+
+    app.assert_model_missing(&story).await;
+    app.assert_database_empty("media").await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_writer_cannot_change_the_cover_of_another_writers_story(app: Application) -> laravel::Result<()> {
     storage::fake("public")?;
     let (user, _) = story().await?;

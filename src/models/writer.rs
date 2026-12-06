@@ -69,6 +69,12 @@ impl Hooks for Writer {
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
+        // The database would remove the stories by itself, but without
+        // running their hooks, which would leave their covers behind.
+        for story in self.stories().get().await? {
+            story.delete().await?;
+        }
+
         let library = laravel::resolve::<MediaLibrary>().await?;
 
         Ok(library.delete_owner(&self.media_owner()?, false).await?)
