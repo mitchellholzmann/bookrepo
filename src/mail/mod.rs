@@ -4,9 +4,9 @@ use laravel::time::Timestamp;
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{payment_method, payments, receipts, stories, support, writers, writing};
+use crate::http::handlers::{payment_method, payments, points, receipts, stories, support, writers, writing};
 use crate::models::{
-    ChapterLine, Contribution, Donation, Ending, Membership, Payment, Purchase, Refund, Story, User, Writer,
+    ChapterLine, Contribution, Donation, Ending, Membership, Payment, PointEntry, Purchase, Refund, Story, User, Writer,
 };
 use crate::support::money;
 
@@ -326,6 +326,45 @@ impl DonationArrived {
             name: donation.name.clone(),
             message: donation.message.clone(),
             donations_url: route!(writing::donations::index)?,
+        })
+    }
+}
+
+/// Tells a reader that the points they put into a goal are theirs again, because the goal was cancelled.
+#[derive(Mailable)]
+#[mail(subject = "Your points for a chapter goal of {writer} are back")]
+pub struct PointsCameBack {
+    /// How many points came back, in words such as `5 points`.
+    pub points: String,
+    /// Whether it is one point, for the words around it.
+    pub single: bool,
+    pub writer: String,
+    pub goal: String,
+    pub story: String,
+    pub use_before: Timestamp,
+    pub points_url: String,
+}
+
+impl PointsCameBack {
+    /// For points that came back from a goal.
+    pub async fn new(returned: &PointEntry) -> laravel::Result<Self> {
+        let goal = returned.goal().first_or_fail().await?;
+        let story = goal.story().first_or_fail().await?;
+        let writer = returned.writer().first_or_fail().await?;
+        let single = returned.amount == 1;
+
+        Ok(Self {
+            points: if single {
+                "1 point".to_string()
+            } else {
+                format!("{} points", returned.amount)
+            },
+            single,
+            writer: writer.pen_name,
+            goal: goal.title,
+            story: story.title,
+            use_before: returned.expires_at.unwrap_or(returned.created_at),
+            points_url: route!(points::index)?,
         })
     }
 }

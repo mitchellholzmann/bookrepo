@@ -1,0 +1,15 @@
+{#- The email that tells a reader that the points they put into a cancelled goal are theirs again. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your points are back</h1>
+    <p>{{ writer }} cancelled the chapter goal {{ goal }} of {{ story }}, so the {{ points }} you put into it {{ "is" if single else "are" }} yours again.</p>
+    <p>You can put {{ "it" if single else "them" }} into another chapter goal of {{ writer }} until {{ use_before|date("%-d %B %Y") }}.</p>
+
+    {{ mail.button("See your points", points_url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}You get this email because you put points into a chapter goal of {{ writer }} on {{ app_name }}.{% endcall %}
+{% endblock %}

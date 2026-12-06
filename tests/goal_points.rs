@@ -1,5 +1,5 @@
 use app::jobs::RefundShare;
-use app::mail::PaymentRefunded;
+use app::mail::{PaymentRefunded, PointsCameBack};
 use app::models::{Chapter, Contribution, Goal, Payment, PointChange, PointEntry, Role, Share, Story, User, Writer};
 use laravel::http::client::{self, HttpFake, Request};
 use laravel::mail;
@@ -453,6 +453,16 @@ async fn points_go_back_to_the_reader_when_the_goal_is_cancelled(app: Applicatio
     assert_eq!(balance(&reader, &story).await?, 7);
 
     mail.assert_queued_times::<PaymentRefunded>(1);
+    mail.assert_queued_times::<PointsCameBack>(1);
+    mail.assert_queued_where::<PointsCameBack>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your points for a chapter goal of Ada Quill are back"
+            && queued.html().is_some_and(|html| {
+                html.contains(
+                    "Ada Quill cancelled the chapter goal An extra chapter of The Lighthouse, so the 3 points you put into it are yours again.",
+                ) && html.contains("/points")
+            })
+    });
 
     Ok(())
 }
@@ -464,6 +474,7 @@ async fn points_come_back_once(app: Application) -> laravel::Result<()> {
     let reader = reader_with(7, &story, 60).await?;
     put_in(&app, &reader, &story, 1).await;
     let share = Share::query().first_or_fail().await?;
+    let mail = mail::fake();
 
     app.job(RefundShare { share_id: share.id }).await.assert_succeeded();
     app.job(RefundShare { share_id: share.id }).await.assert_succeeded();
@@ -471,6 +482,12 @@ async fn points_come_back_once(app: Application) -> laravel::Result<()> {
 
     assert_eq!(balance(&reader, &story).await?, 7);
     app.assert_database_count("point_entries", 3).await;
+    mail.assert_queued_times::<PointsCameBack>(1);
+    mail.assert_queued_where::<PointsCameBack>(|queued| {
+        queued
+            .html()
+            .is_some_and(|html| html.contains("so the 1 point you put into it is yours again"))
+    });
 
     Ok(())
 }

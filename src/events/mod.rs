@@ -43,3 +43,9 @@ pub struct PurchasePaid {
 pub struct RefundGiven {
     pub refund_id: u64,
 }
+
+/// A reader got back the points they put into a goal that was cancelled.
+#[derive(Event)]
+pub struct PointsReturned {
+    pub entry_id: u64,
+}

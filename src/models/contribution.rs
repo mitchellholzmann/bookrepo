@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Faker, FoundOrCreated, HasMany, IntoCreate, crea
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::events::ContributionReceived;
+use crate::events::{ContributionReceived, PointsReturned};
 use crate::jobs::RefundShare;
 use crate::models::{Chapter, Goal, Payment, PointEntry, Refund, Story, User};
 use crate::support::stripe::{self, CheckoutSession};
@@ -108,31 +108,37 @@ impl Share {
         Ok(())
     }
 
-    /// Gives the points of this share back, once.
+    /// Gives the points of this share back, once, and tells the reader until when they can use them.
     async fn give_points_back(&self, contribution: &Contribution) -> laravel::Result<()> {
         let Some(user_id) = contribution.user_id else {
             return Err(laravel::Error::msg("A contribution with points has no reader"));
         };
         let story = contribution.story().first_or_fail().await?;
 
-        db::transaction(async |_| {
+        let returned = db::transaction(async |_| {
             let share = Self::query()
                 .filter(Self::id.eq(self.id))
                 .lock_for_update()
                 .first()
                 .await?;
             let Some(share) = share else {
-                return Ok(());
+                return Ok(None);
             };
 
             let points = share.amount / Self::CENTS_PER_POINT;
-            PointEntry::give_back(user_id, story.writer_id, points, share.goal_id).await?;
+            let returned = PointEntry::give_back(user_id, story.writer_id, points, share.goal_id).await?;
 
             share.delete().await?;
 
-            Ok(())
+            Ok(Some(returned))
         })
-        .await
+        .await?;
+
+        if let Some(returned) = returned {
+            PointsReturned { entry_id: returned.id }.dispatch().await?;
+        }
+
+        Ok(())
     }
 }
 

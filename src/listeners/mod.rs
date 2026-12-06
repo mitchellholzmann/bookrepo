@@ -3,11 +3,11 @@ use laravel::mail;
 use laravel::prelude::*;
 
 use crate::events::{
-    ContributionReceived, DonationReceived, ExampleEvent, MembershipEnded, MembershipFellBehind, PurchasePaid,
-    RefundGiven,
+    ContributionReceived, DonationReceived, ExampleEvent, MembershipEnded, MembershipFellBehind, PointsReturned,
+    PurchasePaid, RefundGiven,
 };
-use crate::mail::{DonationArrived, MembershipOver, PaymentFailed, PaymentReceipt, PaymentRefunded};
-use crate::models::{Contribution, Donation, Membership, Payment, Purchase, Refund, Tier, Writer};
+use crate::mail::{DonationArrived, MembershipOver, PaymentFailed, PaymentReceipt, PaymentRefunded, PointsCameBack};
+use crate::models::{Contribution, Donation, Membership, Payment, PointEntry, Purchase, Refund, Tier, Writer};
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
@@ -137,6 +137,20 @@ pub async fn tell_who_paid_about_a_refund(event: Event<RefundGiven>) -> laravel:
             mail::to(address.as_str()).queue(email).await?
         }
     };
+
+    Ok(())
+}
+
+#[listener]
+pub async fn tell_the_reader_that_points_came_back(event: Event<PointsReturned>) -> laravel::Result<()> {
+    let returned = PointEntry::query()
+        .with(PointEntry::user)
+        .find_or_fail(event.entry_id)
+        .await?;
+
+    mail::to(&returned.user)
+        .queue(PointsCameBack::new(&returned).await?)
+        .await?;
 
     Ok(())
 }
