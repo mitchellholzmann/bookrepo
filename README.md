@@ -9,24 +9,25 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story. The blog is not public yet, and taking payments is not built.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. Taking payments is not built yet.
 
 What works today:
 
 - Signing up, logging in and out, verifying an email address and resetting a forgotten password
 - Admin and writer roles
 - A writer profile with a pen name, a bio and an avatar, shown on its own public page
-- A home page that presents the site's writer and their stories
+- A home page that presents the site's writer, their stories and their newest blog posts
 - Stories with a cover, and chapters that are written in an editor and can be put in another order
 - Chapters as a draft, scheduled for a time, or published
-- Blog posts, with the same editor and the same three states. Only the writer sees posts for now
+- Blog posts, with the same editor and the same three states
 - Public pages for a story and for each chapter that is out, with links to the previous and the next chapter
+- A public blog with a page for each post that is out
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
-- A public blog, reading preferences, following a story and getting an email when a new chapter is out
+- Reading preferences, following a story and getting an email when a new chapter is out
 - Early access, so supporters can read new chapters before everyone else
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
