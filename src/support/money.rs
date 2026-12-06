@@ -1,0 +1,14 @@
+/// Reads an amount the way a person types it, such as "5", "7.5" or "7,50", as cents.
+pub fn cents(amount: &str) -> Option<u32> {
+    let amount = amount.trim().replace(',', ".");
+    let (whole, fraction) = amount.split_once('.').unwrap_or((&amount, ""));
+    let digits = |part: &str| part.chars().all(|character| character.is_ascii_digit());
+
+    if whole.is_empty() || fraction.len() > 2 || !digits(whole) || !digits(fraction) {
+        return None;
+    }
+
+    let cents = format!("{fraction:0<2}").parse().ok()?;
+
+    whole.parse::<u32>().ok()?.checked_mul(100)?.checked_add(cents)
+}

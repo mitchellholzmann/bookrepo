@@ -50,6 +50,7 @@ Then open `.env` and set at least these:
 | `APP_URL` | The address of your site, such as `https://example.com`. In production the site only answers requests for this host and its subdomains |
 | `DATABASE_URL` | Where your database is, such as `mysql://user:password@127.0.0.1/bookrepo` |
 | `MAIL_FROM_ADDRESS` | The address your site sends email from |
+| `CURRENCY` | The currency of the prices on your site, as a three-letter code such as `usd` or `eur`. Currencies without cents, such as the yen, are not supported yet |
 
 Keep `.env` private. It holds secrets and is not part of the repository.
 

@@ -24,7 +24,7 @@ What works today:
 - A public blog with a page for each post that is out
 - Following a story, with a page that lists the stories a reader follows
 - An email to the followers of a story when new chapters open to them, with a link to stop following
-- Tiers that a writer sets up, and a page to give a reader a tier by hand
+- Tiers that a writer sets up, with a monthly price that is not charged yet, and a page to give a reader a tier by hand
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Blog posts that are kept for readers with a tier

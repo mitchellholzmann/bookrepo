@@ -13,6 +13,9 @@ pub struct Tier {
     pub description: Option<String>,
     /// Orders the tiers of a writer. A higher level reads everything a lower one can.
     pub level: i32,
+    /// What a month costs, in cents. A tier without a price is only given by hand.
+    pub price: Option<u32>,
+    pub currency: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

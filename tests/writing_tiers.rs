@@ -182,3 +182,95 @@ async fn readers_cannot_open_the_tiers_of_a_writer(app: Application) -> laravel:
 async fn guests_are_sent_to_the_login_page(app: Application) {
     app.get("/writing/tiers").await.assert_redirect_to("/login");
 }
+
+#[laravel::test]
+async fn a_writer_gives_a_tier_a_price_per_month(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+
+    app.get("/writing/tiers/create")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("currency", "usd");
+    app.post("/writing/tiers")
+        .acting_as(&user)
+        .form([("name", "Patron"), ("price", "7,50")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    let mut tier = writer.tiers().first_or_fail().await?;
+    assert_eq!(tier.price, Some(750));
+    assert_eq!(tier.currency.as_deref(), Some("usd"));
+
+    app.get("/writing/tiers")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tiers.0.price", 750)
+        .equals("tiers.0.currency", "usd");
+    app.get(format!("/writing/tiers/{}/edit", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tier.price", 750)
+        .equals("currency", "usd");
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Patron"), ("price", "12")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    tier.refresh().await?;
+    assert_eq!(tier.price, Some(1200));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tier_without_a_price_is_only_given_by_hand(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let mut tier = create!(Tier::factory() {
+        writer: &writer,
+        name: "Patron",
+        price: Some(500),
+        currency: Some("usd".to_string()),
+    })
+    .await?;
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Patron"), ("price", "")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    tier.refresh().await?;
+    assert_eq!(tier.price, None);
+    assert_eq!(tier.currency, None);
+
+    app.get("/writing/tiers")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tiers.0.price", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_price_must_be_an_amount_within_limits(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+
+    for price in ["five", "0.99", "10000", "7.505", "-3"] {
+        app.post("/writing/tiers")
+            .acting_as(&user)
+            .from("/writing/tiers/create")
+            .form([("name", "Patron"), ("price", price)])
+            .await
+            .assert_invalid(&["price"]);
+    }
+
+    app.assert_database_empty("tiers").await;
+
+    Ok(())
+}

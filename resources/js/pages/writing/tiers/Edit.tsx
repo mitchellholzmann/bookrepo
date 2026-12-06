@@ -4,6 +4,7 @@ import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
 import SubmitButton from '../../../components/SubmitButton';
 import TextAreaField from '../../../components/TextAreaField';
+import TierPriceField from '../../../components/TierPriceField';
 import AppLayout from '../../../layouts/AppLayout';
 
 interface Props {
@@ -11,11 +12,13 @@ interface Props {
         id: number;
         name: string;
         description: string | null;
+        price: number | null;
     };
+    currency: string;
     in_use: boolean;
 }
 
-export default function Edit({ tier, in_use: inUse }: Props) {
+export default function Edit({ tier, currency, in_use: inUse }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -43,6 +46,7 @@ export default function Edit({ tier, in_use: inUse }: Props) {
                             maxLength={500}
                             error={errors.description}
                         />
+                        <TierPriceField price={tier.price} currency={currency} error={errors.price} />
                         <SubmitButton processing={processing}>Save</SubmitButton>
                     </>
                 )}

@@ -1,0 +1,22 @@
+use app::support::money;
+
+#[test]
+fn an_amount_is_read_as_cents() {
+    assert_eq!(money::cents("5"), Some(500));
+    assert_eq!(money::cents("7.5"), Some(750));
+    assert_eq!(money::cents("7.05"), Some(705));
+    assert_eq!(money::cents(" 12.00 "), Some(1200));
+    assert_eq!(money::cents("0.99"), Some(99));
+}
+
+#[test]
+fn a_comma_works_as_the_decimal_mark() {
+    assert_eq!(money::cents("7,50"), Some(750));
+}
+
+#[test]
+fn text_that_is_not_an_amount_is_refused() {
+    for text in ["", "five", "-5", "5.123", "1,000.50", ".50", "5 euro", "99999999999"] {
+        assert_eq!(money::cents(text), None, "{text}");
+    }
+}

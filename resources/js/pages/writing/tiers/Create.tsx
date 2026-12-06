@@ -3,9 +3,10 @@ import { Form, Link } from '@inertiajs/react';
 import Field from '../../../components/Field';
 import SubmitButton from '../../../components/SubmitButton';
 import TextAreaField from '../../../components/TextAreaField';
+import TierPriceField from '../../../components/TierPriceField';
 import AppLayout from '../../../layouts/AppLayout';
 
-export default function Create() {
+export default function Create({ currency }: { currency: string }) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -26,6 +27,7 @@ export default function Create() {
                             maxLength={500}
                             error={errors.description}
                         />
+                        <TierPriceField currency={currency} error={errors.price} />
                         <SubmitButton processing={processing}>Add tier</SubmitButton>
                     </>
                 )}
