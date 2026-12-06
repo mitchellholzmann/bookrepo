@@ -1,5 +1,9 @@
+use app::events::DonationReceived;
+use app::mail::DonationArrived;
 use app::models::{Donation, Payment, Role, User, Writer};
+use laravel::mail;
 use laravel::model::create;
+use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
 
@@ -103,6 +107,54 @@ async fn the_donations_are_for_writers(app: Application) -> laravel::Result<()> 
         .acting_as(&reader)
         .await
         .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_hears_by_email_about_a_donation(_app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let donation = gave(&writer, Some("Ben"), Some("Loved <b>chapter 12</b>."), 750, 0).await?;
+    let mail = mail::fake();
+
+    DonationReceived {
+        donation_id: donation.id,
+    }
+    .dispatch()
+    .await?;
+
+    mail.assert_queued_times::<DonationArrived>(1);
+    mail.assert_queued_where::<DonationArrived>(|queued| {
+        queued.has_to(&user.email)
+            && queued.subject() == "You received a donation of EUR 7.50"
+            && queued.html().is_some_and(|html| {
+                html.contains("Ben gave you EUR 7.50.")
+                    // What a giver typed is shown as text, never as part of the page.
+                    && html.contains("Loved &lt;b&gt;chapter 12&lt;/b&gt;.")
+                    && html.contains("/writing/donations")
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_email_about_a_donation_without_a_name_or_a_message_says_so(_app: Application) -> laravel::Result<()> {
+    let (_, writer) = writer().await?;
+    let donation = gave(&writer, None, None, 500, 0).await?;
+    let mail = mail::fake();
+
+    DonationReceived {
+        donation_id: donation.id,
+    }
+    .dispatch()
+    .await?;
+
+    mail.assert_queued_where::<DonationArrived>(|queued| {
+        queued.html().is_some_and(|html| {
+            html.contains("Someone who left no name gave you EUR 5.00.") && !html.contains("They left you this message")
+        })
+    });
 
     Ok(())
 }

@@ -4,8 +4,8 @@ use laravel::time::Timestamp;
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{payment_method, payments, receipts, stories, support};
-use crate::models::{ChapterLine, Membership, Payment, Story, User, Writer};
+use crate::http::handlers::{payment_method, payments, receipts, stories, support, writing};
+use crate::models::{ChapterLine, Donation, Membership, Payment, Story, User, Writer};
 use crate::support::money;
 
 pub mod smtp;
@@ -120,6 +120,28 @@ impl PaymentFailed {
             tier: membership.tier.name.clone(),
             payment_method_url: route!(payment_method::edit)?,
             support_url: route!(support::index)?,
+        })
+    }
+}
+
+/// Tells a writer that someone gave them a donation, with the message the giver left.
+#[derive(Mailable)]
+#[mail(subject = "You received a donation of {amount}")]
+pub struct DonationArrived {
+    pub amount: String,
+    /// Empty when the giver left no name.
+    pub name: Option<String>,
+    pub message: Option<String>,
+    pub donations_url: String,
+}
+
+impl DonationArrived {
+    pub fn new(donation: &Donation, payment: &Payment) -> laravel::Result<Self> {
+        Ok(Self {
+            amount: money::display(payment.amount, &payment.currency),
+            name: donation.name.clone(),
+            message: donation.message.clone(),
+            donations_url: route!(writing::donations::index)?,
         })
     }
 }

@@ -1,0 +1,19 @@
+{#- The email that tells a writer that someone gave them a donation. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You received a donation</h1>
+    <p>{% if name %}{{ name }}{% else %}Someone who left no name{% endif %} gave you {{ amount }}.</p>
+
+    {% if message -%}
+    <p>They left you this message:</p>
+    {% call mail.panel() %}{{ message }}{% endcall %}
+    {%- endif %}
+
+    {{ mail.button("See your donations", donations_url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}You get this email because you are a writer on {{ app_name }}. The money comes to you through Stripe, the company that handles the payments.{% endcall %}
+{% endblock %}
