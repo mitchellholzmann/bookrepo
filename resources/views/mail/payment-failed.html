@@ -1,0 +1,17 @@
+{#- The email that tells a reader that the payment for a membership failed. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your payment did not come through</h1>
+    <p>The payment of {{ amount }} for your membership of {{ writer }} failed. Often a card has run out or a bank has said no.</p>
+    <p>The payment is tried again in the coming days. If your card or account is fine by then, you do not have to do anything. If not, you can give another way to pay, and the payment is tried with it at once.</p>
+
+    {{ mail.button("Change your payment method", payment_method_url) }}
+
+    <p>For now you keep the tier {{ tier }}. That ends in a few days if the payment still has not come through.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}You get this email because you have a membership of {{ writer }} on {{ app_name }}. You can see it, and stop it, on <a href="{{ support_url }}">the page with your support</a>.{% endcall %}
+{% endblock %}

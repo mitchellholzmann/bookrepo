@@ -4,8 +4,8 @@ use laravel::time::Timestamp;
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{payments, stories};
-use crate::models::{ChapterLine, Payment, Story, User, Writer};
+use crate::http::handlers::{payment_method, payments, stories, support};
+use crate::models::{ChapterLine, Membership, Payment, Story, User, Writer};
 use crate::support::money;
 
 pub mod smtp;
@@ -86,6 +86,30 @@ impl PaymentReceipt {
             number: payment.number.clone(),
             receipt_url: route!(payments::receipt::show, payment)?,
             payments_url: route!(payments::index)?,
+        })
+    }
+}
+
+/// Tells a reader that the payment for a membership failed and what they can do about it.
+#[derive(Mailable)]
+#[mail(subject = "Your payment to {writer} did not come through")]
+pub struct PaymentFailed {
+    pub amount: String,
+    pub writer: String,
+    pub tier: String,
+    pub payment_method_url: String,
+    pub support_url: String,
+}
+
+impl PaymentFailed {
+    /// The membership has to come with its tier and the writer of that tier.
+    pub fn new(membership: &Membership) -> laravel::Result<Self> {
+        Ok(Self {
+            amount: money::display(membership.price, &membership.currency),
+            writer: membership.tier.writer.pen_name.clone(),
+            tier: membership.tier.name.clone(),
+            payment_method_url: route!(payment_method::edit)?,
+            support_url: route!(support::index)?,
         })
     }
 }

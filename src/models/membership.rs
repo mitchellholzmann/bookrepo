@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::events::MembershipFellBehind;
 use crate::models::{AccessGrant, Tier, User};
 use crate::support::stripe::Subscription;
 
@@ -91,6 +92,10 @@ impl Membership {
         let period_start = Timestamp::from_second(item.current_period_start)?;
         let period_end = Timestamp::from_second(item.current_period_end)?;
         let ended_at = subscription.ended_at.map(Timestamp::from_second).transpose()?;
+        let was_behind = Self::query()
+            .filter(Self::stripe_subscription_id.eq(&subscription.id) & Self::status.eq("past_due"))
+            .exists()
+            .await?;
 
         let membership = Self::update_or_create(
             Self::stripe_subscription_id.eq(&subscription.id),
@@ -127,6 +132,15 @@ impl Membership {
             }),
         )
         .await?;
+
+        // Stripe tries a failed payment several times. The reader hears about it the first time only.
+        if subscription.status == "past_due" && !was_behind {
+            MembershipFellBehind {
+                membership_id: membership.id,
+            }
+            .dispatch()
+            .await?;
+        }
 
         Ok(Some(membership))
     }
