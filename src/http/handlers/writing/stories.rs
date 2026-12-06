@@ -29,19 +29,20 @@ pub struct EditStory {
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let writer = user.writer().first_or_fail().await?;
-    let stories = writer.stories().order_by(Story::id.desc()).get().await?;
+    let mut stories = Vec::new();
+
+    for story in writer.stories().order_by(Story::id.desc()).get().await? {
+        stories.push(json!({
+            "id": story.id,
+            "title": story.title,
+            "status": story.status,
+            "cover_url": story.cover_url().await?,
+        }));
+    }
 
     head::merge(Head::new().title("Stories"));
 
-    Ok(inertia::render(
-        "writing/stories/Index",
-        props! {
-            stories => stories
-                .iter()
-                .map(|story| json!({ "id": story.id, "title": story.title, "status": story.status }))
-                .collect::<Vec<_>>(),
-        },
-    ))
+    Ok(inertia::render("writing/stories/Index", props! { stories }))
 }
 
 pub async fn create() -> Page {

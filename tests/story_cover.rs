@@ -40,6 +40,12 @@ async fn a_writer_can_upload_a_cover_for_their_story(app: Application) -> larave
         .assert_ok()
         .assert_inertia()
         .equals("story.cover_url", url.as_str());
+    app.get("/writing/stories")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("stories.0.cover_url", url.as_str());
 
     Ok(())
 }

@@ -64,7 +64,7 @@ export default function Edit({ story }: Props) {
                 )}
             </Form>
             <section aria-labelledby="cover-heading" className="flex max-w-xl items-start gap-6">
-                <Cover url={story.cover_url} />
+                <Cover url={story.cover_url} emptyText="No cover" />
                 <div className="flex flex-col gap-3">
                     <Form
                         action={`/writing/stories/${story.id}/cover`}
