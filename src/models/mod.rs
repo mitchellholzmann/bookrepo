@@ -1,4 +1,5 @@
 mod access_grant;
+mod book;
 mod chapter;
 mod contribution;
 mod donation;
@@ -19,6 +20,7 @@ mod user;
 mod writer;
 
 pub use access_grant::{AccessGrant, AccessGrantFactory};
+pub use book::{Book, BookFactory};
 pub use chapter::{Chapter, ChapterAccess, ChapterFactory, ChapterLine};
 pub use contribution::{Contribution, ContributionFactory, Share};
 pub use donation::{Donation, DonationFactory, DonationLine};

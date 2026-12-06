@@ -11,7 +11,8 @@ use spatie_permission::HasRoles;
 use spatie_sluggable::SlugOptions;
 
 use crate::models::{
-    Audience, Chapter, ChapterLine, Goal, ListedChapter, Lock, Purchase, ReleaseMode, Role, TierWait, User, Writer,
+    Audience, Book, Chapter, ChapterLine, Goal, ListedChapter, Lock, Purchase, ReleaseMode, Role, TierWait, User,
+    Writer,
 };
 
 #[model(hooks)]
@@ -41,6 +42,8 @@ pub struct Story {
     pub chapters: HasMany<Chapter>,
     #[has_many]
     pub goals: HasMany<Goal>,
+    #[has_many]
+    pub books: HasMany<Book>,
     #[belongs_to_many(table = "follows")]
     pub followers: BelongsToMany<User>,
 }
@@ -252,9 +255,14 @@ impl Story {
     }
 
     pub async fn cover_url(&self) -> laravel::Result<Option<String>> {
+        Self::cover_url_of(&self.media_owner()?).await
+    }
+
+    /// The address of the upright cover of a story, or of a book of one.
+    pub(super) async fn cover_url_of(owner: &ModelRef) -> laravel::Result<Option<String>> {
         let library = laravel::resolve::<MediaLibrary>().await?;
         let url = library
-            .get_first_media_url(&self.media_owner()?, Self::COVERS, Self::PORTRAIT_COVER)
+            .get_first_media_url(owner, Self::COVERS, Self::PORTRAIT_COVER)
             .await?;
 
         Ok(Some(url).filter(|url| !url.is_empty()))
@@ -271,6 +279,12 @@ impl Hooks for Story {
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
+        // The database would remove the books by itself, but without
+        // running their hooks, which would leave their covers behind.
+        for book in self.books().get().await? {
+            book.delete().await?;
+        }
+
         let library = laravel::resolve::<MediaLibrary>().await?;
 
         Ok(library.delete_owner(&self.media_owner()?, false).await?)

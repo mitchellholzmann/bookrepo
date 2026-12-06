@@ -10,7 +10,7 @@ use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::jobs::{RecordPaidCheckout, RecordPayment, RecordRefund, SyncMembership};
 use crate::mail::smtp::SmtpTransport;
-use crate::models::{Story, User, Writer};
+use crate::models::{Book, Story, User, Writer};
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -53,6 +53,7 @@ pub fn configure() -> ApplicationBuilder {
                 let mut library = MediaLibrary::from_config(app.config());
                 library.register_collection(Writer::META.morph, Writer::avatars());
                 library.register_collection(Story::META.morph, Story::covers());
+                library.register_collection(Book::META.morph, Book::covers());
 
                 Ok(library)
             });
