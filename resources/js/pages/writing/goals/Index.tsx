@@ -4,6 +4,7 @@ import { useState } from 'react';
 import AppLayout from '../../../layouts/AppLayout';
 import { formatDate } from '../../../lib/dates';
 import { formatMoney } from '../../../lib/money';
+import type { PublishState } from '../../../lib/publishState';
 
 interface Goal {
     id: number;
@@ -18,6 +19,8 @@ interface Goal {
     funded_at: string | null;
     /** Readers gave to this goal, so it keeps its place in the queue. */
     has_money: boolean;
+    /** The chapter that came from the goal, once the writer said which one it is. */
+    chapter: { title: string; state: PublishState } | null;
 }
 
 interface Props {
@@ -38,6 +41,19 @@ function standing(goal: Goal, collects: boolean) {
     }
 
     return `Collects now, ${formatMoney(goal.collected, goal.currency)} brought together`;
+}
+
+/** What readers see of a goal they brought together. */
+function chapterNote(goal: Goal) {
+    if (goal.chapter === null) {
+        return 'No chapter yet. Readers see that you are working on it. Open the goal to say which chapter it is.';
+    }
+
+    if (goal.chapter.state !== 'published') {
+        return `Its chapter is ${goal.chapter.title}, which is not out yet`;
+    }
+
+    return `Its chapter is ${goal.chapter.title}`;
 }
 
 const moveButton =
@@ -112,6 +128,9 @@ export default function Index({ story, goals, waiting }: Props) {
                                     {formatMoney(goal.minimum, goal.currency)} at a time
                                 </span>
                                 <span className="text-sm text-zinc-600">{standing(goal, index === collecting)}</span>
+                                {goal.funded_at !== null && (
+                                    <span className="max-w-xl text-sm text-zinc-600">{chapterNote(goal)}</span>
+                                )}
                                 {goal.description && (
                                     <p className="max-w-xl text-sm break-words whitespace-pre-line text-zinc-700">
                                         {goal.description}

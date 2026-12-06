@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::config::payments::Payments;
-use crate::models::{Contribution, Goal, Story, StoryPolicy, User};
+use crate::models::{Chapter, Contribution, Goal, Story, StoryPolicy, User};
 use crate::support::money;
 
 #[laravel::input]
@@ -48,6 +48,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> la
     let mut goals = Vec::new();
 
     for goal in story.goals().order_by(Goal::position).get().await? {
+        let chapter = goal.chapter().first().await?;
+
         goals.push(json!({
             "id": goal.id,
             "title": goal.title,
@@ -58,6 +60,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> la
             "collected": goal.collected().await?,
             "funded_at": goal.funded_at,
             "has_money": goal.has_money().await?,
+            "chapter": chapter.map(|chapter| json!({
+                "title": chapter.title,
+                "state": chapter.publish_state(),
+            })),
         }));
     }
 
@@ -118,6 +124,23 @@ pub async fn store(
 pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: Goal) -> laravel::Result<Page> {
     user.authorize(StoryPolicy::update, &story).await?;
 
+    // The chapter of a goal is picked once readers brought the goal together.
+    // A chapter that came from another goal is not offered.
+    let chapters = match goal.funded_at {
+        Some(_) => Some(
+            story
+                .chapters()
+                .doesnt_have_where(Chapter::goal, Goal::id.ne(goal.id))
+                .order_by(Chapter::position)
+                .get()
+                .await?
+                .into_iter()
+                .map(|chapter| json!({ "id": chapter.id, "title": chapter.title }))
+                .collect::<Vec<_>>(),
+        ),
+        None => None,
+    };
+
     head::merge(Head::new().title(&goal.title));
 
     Ok(inertia::render(
@@ -132,7 +155,9 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: 
                 "minimum": goal.minimum,
                 "currency": goal.currency,
                 "has_money": goal.has_money().await?,
+                "chapter_id": goal.chapter_id,
             }),
+            chapters,
         },
     ))
 }

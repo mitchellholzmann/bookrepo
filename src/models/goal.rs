@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Share, Story};
+use crate::models::{Chapter, Share, Story};
 
 /// An amount a writer asks for an extra chapter of a story, which readers bring together.
 #[model]
@@ -21,11 +21,15 @@ pub struct Goal {
     pub currency: String,
     /// Set when readers brought the whole amount together. A funded goal collects no more.
     pub funded_at: Option<Timestamp>,
+    /// The chapter that came from a funded goal. The writer says which one it is.
+    pub chapter_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to]
     pub story: BelongsTo<Story>,
+    #[belongs_to]
+    pub chapter: BelongsTo<Option<Chapter>>,
     /// The parts of contributions that count for this goal.
     #[has_many]
     pub shares: HasMany<Share>,

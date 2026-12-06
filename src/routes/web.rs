@@ -144,6 +144,9 @@ pub fn routes(route: &mut Router) {
                 resource!(stories::chapter_order).single();
                 resource!(stories::goals).scope_bindings();
                 resource!(stories::goal_order).single();
+                route
+                    .put("/stories/{story}/goals/{goal}/chapter", stories::goal_chapter::update)
+                    .scope_bindings();
                 resource!(stories::cover).single();
                 resource!(stories::release).single();
             });

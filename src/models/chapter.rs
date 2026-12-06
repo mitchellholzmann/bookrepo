@@ -1,10 +1,10 @@
 use laravel::db::{self, Condition};
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasOne, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{PublishState, Story, Tier};
+use crate::models::{Goal, PublishState, Story, Tier};
 
 #[model]
 pub struct Chapter {
@@ -26,6 +26,9 @@ pub struct Chapter {
     pub story: BelongsTo<Story>,
     #[belongs_to]
     pub minimum_tier: BelongsTo<Option<Tier>>,
+    /// The goal this chapter came from, when readers brought it together.
+    #[has_one]
+    pub goal: HasOne<Option<Goal>>,
 }
 
 impl Chapter {
