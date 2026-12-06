@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 
 import AppLayout from '../../../layouts/AppLayout';
 import { formatMoney } from '../../../lib/money';
+import { formatPoints } from '../../../lib/points';
 
 interface Props {
     tiers: {
@@ -10,6 +11,7 @@ interface Props {
         description: string | null;
         price: number | null;
         currency: string | null;
+        points: number;
     }[];
 }
 
@@ -45,6 +47,7 @@ export default function Index({ tiers }: Props) {
                                 {tier.price !== null && tier.currency
                                     ? `${formatMoney(tier.price, tier.currency)} per month`
                                     : 'Only given by hand'}
+                                {tier.points > 0 && `, with ${formatPoints(tier.points)} for every paid month`}
                             </span>
                             {tier.description && <span className="text-sm text-zinc-600">{tier.description}</span>}
                         </li>

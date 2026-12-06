@@ -3,6 +3,7 @@ import { Form, Link } from '@inertiajs/react';
 import Field from '../../../components/Field';
 import SubmitButton from '../../../components/SubmitButton';
 import TextAreaField from '../../../components/TextAreaField';
+import TierPointsField from '../../../components/TierPointsField';
 import TierPriceField from '../../../components/TierPriceField';
 import AppLayout from '../../../layouts/AppLayout';
 
@@ -28,6 +29,7 @@ export default function Create({ currency }: { currency: string }) {
                             error={errors.description}
                         />
                         <TierPriceField currency={currency} error={errors.price} />
+                        <TierPointsField error={errors.points} />
                         <SubmitButton processing={processing}>Add tier</SubmitButton>
                     </>
                 )}

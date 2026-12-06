@@ -228,6 +228,84 @@ async fn a_writer_gives_a_tier_a_price_per_month(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn a_writer_gives_a_tier_points_per_month(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+
+    app.post("/writing/tiers")
+        .acting_as(&user)
+        .form([("name", "Patron"), ("price", "10"), ("points", "5")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    let mut tier = writer.tiers().first_or_fail().await?;
+    assert_eq!(tier.points, 5);
+
+    app.get("/writing/tiers")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tiers.0.points", 5);
+    app.get(format!("/writing/tiers/{}/edit", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tier.points", 5);
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Patron"), ("price", "10"), ("points", "8")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    tier.refresh().await?;
+    assert_eq!(tier.points, 8);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tier_gives_no_points_unless_the_writer_says_so(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let mut tier = create!(Tier::factory() { writer: &writer, name: "Patron", points: 5_u32 }).await?;
+
+    app.post("/writing/tiers")
+        .acting_as(&user)
+        .form([("name", "Reader")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Patron"), ("points", "")])
+        .await
+        .assert_redirect_to("/writing/tiers");
+
+    tier.refresh().await?;
+    assert_eq!(tier.points, 0);
+    app.assert_database_has("tiers", json!({ "name": "Reader", "points": 0 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn points_must_be_a_whole_number_within_limits(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+
+    for points in ["many", "10000", "2.5", "-1"] {
+        app.post("/writing/tiers")
+            .acting_as(&user)
+            .from("/writing/tiers/create")
+            .form([("name", "Patron"), ("points", points)])
+            .await
+            .assert_invalid(&["points"]);
+    }
+
+    app.assert_database_empty("tiers").await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_tier_without_a_price_is_only_given_by_hand(app: Application) -> laravel::Result<()> {
     let (user, writer) = writer().await?;
     let mut tier = create!(Tier::factory() {

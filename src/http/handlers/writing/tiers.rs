@@ -19,6 +19,8 @@ pub struct NewTier {
     #[validate(max_length(500))]
     description: Option<String>,
     price: Option<String>,
+    #[validate(max_value(9999))]
+    points: Option<u32>,
 }
 
 #[laravel::input]
@@ -29,6 +31,8 @@ pub struct EditTier {
     #[validate(max_length(500))]
     description: Option<String>,
     price: Option<String>,
+    #[validate(max_value(9999))]
+    points: Option<u32>,
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -49,6 +53,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                         "description": tier.description,
                         "price": tier.price,
                         "currency": tier.currency,
+                        "points": tier.points,
                     })
                 })
                 .collect::<Vec<_>>(),
@@ -76,6 +81,7 @@ pub async fn store(
         level: writer.next_tier_level().await?,
         price: price,
         currency: price.map(|_| payments.currency()),
+        points: form.points.unwrap_or_default(),
     })
     .await?;
 
@@ -99,6 +105,7 @@ pub async fn edit(
                 "name": tier.name,
                 "description": tier.description,
                 "price": tier.price,
+                "points": tier.points,
             }),
             currency => payments.currency(),
             in_use => in_use(&tier).await?,
@@ -122,6 +129,7 @@ pub async fn update(
         description: form.description,
         price: price,
         currency: price.map(|_| payments.currency()),
+        points: form.points.unwrap_or_default(),
     })
     .await?;
 

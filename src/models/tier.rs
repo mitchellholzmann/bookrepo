@@ -17,6 +17,9 @@ pub struct Tier {
     pub price: Option<u32>,
     pub currency: Option<String>,
     pub stripe_product_id: Option<String>,
+    /// What a member gets with every month they pay for, to put into the chapter goals of the writer.
+    #[default]
+    pub points: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
