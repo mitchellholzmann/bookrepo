@@ -13,6 +13,8 @@ pub struct Chapter {
     pub title: String,
     pub body: String,
     pub published_at: Option<Timestamp>,
+    /// When the followers of the story were told that the chapter is out.
+    pub announced_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
