@@ -12,6 +12,19 @@ interface Donation {
     amount: number;
     currency: string;
     paid_at: string;
+    /** How much of the donation went back, when any of it did, and when the last of that went back. */
+    refunded: number | null;
+    refunded_at: string | null;
+}
+
+function refund(donation: Donation) {
+    if (donation.refunded === null || donation.refunded_at === null) {
+        return null;
+    }
+
+    return donation.refunded >= donation.amount
+        ? `Refunded on ${formatDate(donation.refunded_at)}`
+        : `${formatMoney(donation.refunded, donation.currency)} refunded on ${formatDate(donation.refunded_at)}`;
 }
 
 interface Props {
@@ -41,6 +54,7 @@ export default function Index({ donations }: Props) {
                                 {donation.name ?? 'someone who left no name'}
                             </span>
                             <span className="text-sm text-zinc-600">{formatDate(donation.paid_at)}</span>
+                            {refund(donation) && <span className="text-sm text-zinc-600">{refund(donation)}</span>}
                             {donation.message && (
                                 <p className="max-w-xl break-words whitespace-pre-line">{donation.message}</p>
                             )}

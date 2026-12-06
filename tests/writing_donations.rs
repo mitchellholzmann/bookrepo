@@ -1,6 +1,6 @@
 use app::events::DonationReceived;
 use app::mail::DonationArrived;
-use app::models::{Donation, Payment, Role, User, Writer};
+use app::models::{Donation, Payment, Refund, Role, User, Writer};
 use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
@@ -155,6 +155,30 @@ async fn the_email_about_a_donation_without_a_name_or_a_message_says_so(_app: Ap
             html.contains("Someone who left no name gave you EUR 5.00.") && !html.contains("They left you this message")
         })
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_sees_which_donations_went_back(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    gave(&writer, Some("Ben"), None, 500, 3).await?;
+    let given_back = gave(&writer, Some("Cy"), None, 750, 1).await?;
+    let payment = Payment::query()
+        .filter(Payment::donation_id.eq(given_back.id))
+        .first_or_fail()
+        .await?;
+    create!(Refund::factory() { payment: &payment, amount: 750_u32, currency: "eur" }).await?;
+
+    app.get("/writing/donations")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("donations.data.0.id", given_back.id)
+        .equals("donations.data.0.refunded", 750)
+        .has("donations.data.0.refunded_at")
+        .equals("donations.data.1.refunded", json!(null))
+        .equals("donations.data.1.refunded_at", json!(null));
 
     Ok(())
 }

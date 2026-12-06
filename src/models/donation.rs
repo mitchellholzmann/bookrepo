@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::events::DonationReceived;
+use crate::models::payment::refunded;
 use crate::models::{Payment, User, Writer};
 use crate::support::stripe::CheckoutSession;
 
@@ -117,6 +118,10 @@ pub struct DonationLine {
     pub amount: u32,
     pub currency: String,
     pub paid_at: Timestamp,
+    /// How much of the donation went back, when any of it did.
+    pub refunded: Option<i64>,
+    /// When the last of that went back.
+    pub refunded_at: Option<Timestamp>,
 }
 
 impl DonationLine {
@@ -124,6 +129,10 @@ impl DonationLine {
     pub fn of(writer: &Writer) -> Builder {
         db::table("donations")
             .join("payments", col("payments.donation_id").eq(col("donations.id")))
+            .left_join(
+                db::sub(refunded(), "refunded"),
+                col("refunded.payment_id").eq(col("payments.id")),
+            )
             .select([
                 "donations.id",
                 "donations.name",
@@ -131,6 +140,8 @@ impl DonationLine {
                 "payments.amount",
                 "payments.currency",
                 "payments.paid_at",
+                "refunded.refunded",
+                "refunded.refunded_at",
             ])
             .filter(col("donations.writer_id").eq(writer.id))
             .order_by(col("payments.paid_at").desc())

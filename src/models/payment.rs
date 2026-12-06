@@ -234,7 +234,7 @@ impl PaymentLine {
 }
 
 /// What went back of each payment, and when the last of it did.
-fn refunded() -> Builder {
+pub(super) fn refunded() -> Builder {
     db::table("refunds")
         .select((
             "payment_id",
