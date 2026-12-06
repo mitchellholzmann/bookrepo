@@ -1,5 +1,7 @@
+use laravel::db::{self, Condition};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::models::{PublishState, Story};
 
@@ -22,6 +24,19 @@ impl Chapter {
     pub fn publish_state(&self) -> PublishState {
         PublishState::of(self.published_at)
     }
+
+    /// Chapters that readers can open.
+    pub fn is_out() -> Condition {
+        Chapter::published_at.le(laravel::now().timestamp())
+    }
+}
+
+/// A chapter as a line in a list, without its text.
+#[derive(db::FromRow, Serialize)]
+pub struct ChapterLine {
+    pub id: u64,
+    pub title: String,
+    pub published_at: Option<Timestamp>,
 }
 
 #[factory(Chapter)]

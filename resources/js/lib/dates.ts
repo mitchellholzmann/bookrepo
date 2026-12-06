@@ -1,5 +1,11 @@
 const moment = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
+const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
+
+export function formatDate(iso: string) {
+    return day.format(new Date(iso));
+}
+
 export function formatMoment(iso: string) {
     return moment.format(new Date(iso));
 }

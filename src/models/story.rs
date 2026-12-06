@@ -1,5 +1,5 @@
 use laravel::auth::policy;
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Chapter, User, Writer};
+use crate::models::{Chapter, ChapterLine, User, Writer};
 
 #[model(hooks)]
 pub struct Story {
@@ -43,6 +43,16 @@ impl Story {
         let last = self.chapters().max(Chapter::position).await?;
 
         Ok(last.unwrap_or(0) + 1)
+    }
+
+    /// The chapters readers can open, in reading order.
+    pub async fn chapters_out(&self) -> laravel::Result<Vec<ChapterLine>> {
+        db::table("chapters")
+            .select(["id", "title", "published_at"])
+            .filter(col("story_id").eq(self.id) & col("published_at").le(laravel::now().timestamp()))
+            .order_by("position")
+            .get()
+            .await
     }
 
     pub async fn arrange_chapters(&self, ids: &[u64]) -> laravel::Result<()> {

@@ -4,10 +4,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
-use crate::http::handlers::writing::{posts, stories};
 use crate::http::handlers::{
-    about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, writer_profile,
-    writers,
+    about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, stories,
+    writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -16,6 +15,10 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/about", about::show);
     route.get("/writers/{writer:slug}", writers::show);
+    route.get("/stories/{story:slug}", stories::show);
+    route
+        .get("/stories/{story:slug}/chapters/{chapter}", stories::chapters::show)
+        .scope_bindings();
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/sign-up", registrations::create);
@@ -55,6 +58,8 @@ pub fn routes(route: &mut Router) {
             route.delete("/writer-profile/avatar", writer_profile::avatar::destroy);
 
             route.prefix("/writing").group(|route| {
+                use crate::http::handlers::writing::{posts, stories};
+
                 resource!(stories);
                 resource!(posts);
                 resource!(stories::chapters).scope_bindings();

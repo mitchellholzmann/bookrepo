@@ -7,7 +7,7 @@ mod story;
 mod user;
 mod writer;
 
-pub use chapter::{Chapter, ChapterFactory};
+pub use chapter::{Chapter, ChapterFactory, ChapterLine};
 pub use post::{Post, PostFactory, PostPolicy};
 pub use publish_state::PublishState;
 pub use role::Role;

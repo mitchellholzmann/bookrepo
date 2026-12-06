@@ -5,6 +5,7 @@ pub mod new_passwords;
 pub mod password_reset_links;
 pub mod registrations;
 pub mod sessions;
+pub mod stories;
 pub mod writer_profile;
 pub mod writers;
 pub mod writing;
