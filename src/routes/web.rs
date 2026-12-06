@@ -6,7 +6,7 @@ use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistra
 
 use crate::http::handlers::{
     about, email_verification, following, home, memberships, new_passwords, password_reset_links, payment_method,
-    payments, posts, registrations, sessions, stories, support, tiers, writer_profile, writers,
+    payments, posts, receipts, registrations, sessions, stories, support, tiers, writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -31,6 +31,9 @@ pub fn routes(route: &mut Router) {
         .middleware(ValidateSignature);
     route
         .delete("/stories/{story:slug}/followers/{user}", stories::followers::destroy)
+        .middleware(ValidateSignature);
+    route
+        .get("/receipts/{payment}", receipts::show)
         .middleware(ValidateSignature);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {

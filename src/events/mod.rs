@@ -10,3 +10,9 @@ pub struct ExampleEvent {
 pub struct MembershipFellBehind {
     pub membership_id: u64,
 }
+
+/// Someone paid for a donation to a writer.
+#[derive(Event)]
+pub struct DonationReceived {
+    pub donation_id: u64,
+}

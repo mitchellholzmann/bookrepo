@@ -2,9 +2,9 @@ use laravel::event::{Event, listener};
 use laravel::mail;
 use laravel::prelude::*;
 
-use crate::events::{ExampleEvent, MembershipFellBehind};
-use crate::mail::PaymentFailed;
-use crate::models::{Membership, Tier};
+use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind};
+use crate::mail::{PaymentFailed, PaymentReceipt};
+use crate::models::{Donation, Membership, Payment, Tier};
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
@@ -20,6 +20,21 @@ pub async fn tell_the_reader_that_a_payment_failed(event: Event<MembershipFellBe
 
     mail::to(&membership.user)
         .queue(PaymentFailed::new(&membership)?)
+        .await?;
+
+    Ok(())
+}
+
+#[listener]
+pub async fn send_the_giver_of_a_donation_a_receipt(event: Event<DonationReceived>) -> laravel::Result<()> {
+    let donation = Donation::find_or_fail(event.donation_id).await?;
+    let payment = Payment::query()
+        .filter(Payment::donation_id.eq(donation.id))
+        .first_or_fail()
+        .await?;
+
+    mail::to(donation.email.as_str())
+        .queue(PaymentReceipt::new(&payment).await?)
         .await?;
 
     Ok(())

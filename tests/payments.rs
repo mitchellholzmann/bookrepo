@@ -1,7 +1,9 @@
+use app::http::handlers::receipts;
 use app::models::{Donation, Membership, Payment, Tier, User, Writer};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::url;
 
 fn taking_payments() -> Application {
     app::testing::configure()
@@ -65,6 +67,14 @@ fn stripe_with_the_receipt_of_a_donation() -> client::HttpFake {
             }),
         )
         .prevent_stray_requests()
+}
+
+/// The path of the signed link to a receipt that an email carries.
+fn signed_path(payment: &Payment) -> laravel::Result<String> {
+    let link = url::signed_route(receipts::show, payment)?;
+    let (_, path) = link.split_once("/receipts/").expect("the link points at the receipt");
+
+    Ok(format!("/receipts/{path}"))
 }
 
 #[laravel::test]
@@ -229,6 +239,62 @@ async fn the_receipt_of_a_donation_is_the_one_stripe_made_for_the_payment(app: A
         .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
 
     http.assert_sent(|request| request.url().contains("/v1/payment_intents/pi_gift_"));
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn the_link_in_an_email_opens_a_receipt_without_logging_in(app: Application) -> laravel::Result<()> {
+    let donation = gave(None, "Cy Marlow").await?;
+    let reader = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+    let for_a_month = create!(Payment::factory() {
+        user: &reader,
+        membership: &membership,
+        stripe_invoice_id: "in_ben",
+    })
+    .await?;
+    let _http = stripe_with_the_receipt_of_a_donation().with(
+        "api.stripe.com/v1/invoices/in_ben",
+        json!({
+            "id": "in_ben",
+            "currency": "eur",
+            "amount_paid": 500,
+            "hosted_invoice_url": "https://invoice.stripe.com/i/acct_test/test_example",
+        }),
+    );
+
+    app.get(signed_path(&donation)?)
+        .await
+        .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
+    app.get(signed_path(&for_a_month)?)
+        .await
+        .assert_redirect_to("https://invoice.stripe.com/i/acct_test/test_example");
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_receipt_link_without_a_valid_signature_is_refused(app: Application) -> laravel::Result<()> {
+    let donation = gave(None, "Cy Marlow").await?;
+    let other = gave(None, "Bo Reed").await?;
+    let http = client::fake().prevent_stray_requests();
+    let signature_of_other = signed_path(&other)?
+        .split_once('?')
+        .map(|(_, signature)| signature.to_string())
+        .expect("the link is signed");
+
+    app.get(format!("/receipts/{}", donation.id)).await.assert_forbidden();
+    app.get(format!("/receipts/{}?{signature_of_other}", donation.id))
+        .await
+        .assert_forbidden();
+    // The payments of someone without an account are nobody's to open after logging in.
+    app.get(format!("/payments/{}/receipt", donation.id))
+        .acting_as(&User::factory().create().await?)
+        .await
+        .assert_forbidden();
+
+    http.assert_nothing_sent();
 
     Ok(())
 }

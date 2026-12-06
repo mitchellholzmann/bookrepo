@@ -1,8 +1,9 @@
 use std::ops::RangeInclusive;
 
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+use crate::events::DonationReceived;
 use crate::models::{Payment, User, Writer};
 use crate::support::stripe::CheckoutSession;
 
@@ -83,7 +84,7 @@ impl Donation {
         )
         .await?;
 
-        Payment::first_or_create(
+        let payment = Payment::first_or_create(
             Payment::donation_id.eq(donation.id),
             create!(Payment {
                 user_id: donation.user_id,
@@ -95,7 +96,16 @@ impl Donation {
                 ..
             }),
         )
+        .found_or_created()
         .await?;
+
+        if let FoundOrCreated::Created(_) = payment {
+            DonationReceived {
+                donation_id: donation.id,
+            }
+            .dispatch()
+            .await?;
+        }
 
         Ok(())
     }

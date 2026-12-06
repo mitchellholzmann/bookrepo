@@ -97,7 +97,7 @@ async fn the_reader_gets_a_receipt_by_email(app: Application) -> laravel::Result
     report(&app, invoice()).await;
 
     let payment = Payment::query().first_or_fail().await?;
-    let receipt = format!("/payments/{}/receipt", payment.id);
+    let receipt = format!("/receipts/{}?signature=", payment.id);
 
     mail.assert_queued_times::<PaymentReceipt>(1);
     mail.assert_queued_where::<PaymentReceipt>(|queued| {

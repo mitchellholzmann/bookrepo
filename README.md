@@ -31,7 +31,7 @@ What works today:
 - Changing the card or other payment method that the memberships of a reader are paid with
 - A page with what a reader has paid, with a receipt for every payment, and an email with that receipt after each payment
 - An email to a reader when the payment for a membership fails, with a link to change the payment method
-- Donations: anyone can give a writer an amount of their choice once, with or without an account
+- Donations: anyone can give a writer an amount of their choice once, with or without an account, and gets a receipt by email
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Blog posts that are kept for readers with a tier

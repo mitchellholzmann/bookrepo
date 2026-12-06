@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordDonation;
+use app::mail::PaymentReceipt;
 use app::models::{Donation, Payment, User, Writer};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -300,6 +302,7 @@ async fn the_giver_pays_in_a_form_of_stripe_inside_the_site(app: Application) ->
 async fn a_paid_donation_is_kept_once_when_the_giver_comes_back(app: Application) -> laravel::Result<()> {
     let writer = ada().await?;
     let _http = stripe(checkout(&writer, "complete", "paid"));
+    let mail = mail::fake();
 
     for _ in 0..2 {
         app.get("/writers/ada-quill/donations/cs_test_gift")
@@ -333,6 +336,7 @@ async fn a_paid_donation_is_kept_once_when_the_giver_comes_back(app: Application
 
     app.assert_database_count("donations", 1).await;
     app.assert_database_count("payments", 1).await;
+    mail.assert_queued_times::<PaymentReceipt>(1);
 
     Ok(())
 }
@@ -365,6 +369,7 @@ async fn a_donation_of_a_reader_is_kept_with_their_account(app: Application) -> 
 async fn a_donation_the_bank_has_not_paid_yet_is_not_kept(app: Application) -> laravel::Result<()> {
     let writer = ada().await?;
     let _http = stripe(checkout(&writer, "complete", "unpaid"));
+    let mail = mail::fake();
 
     app.get("/writers/ada-quill/donations/cs_test_gift")
         .await
@@ -376,6 +381,7 @@ async fn a_donation_the_bank_has_not_paid_yet_is_not_kept(app: Application) -> l
 
     app.assert_database_empty("donations").await;
     app.assert_database_empty("payments").await;
+    mail.assert_nothing_sent();
 
     Ok(())
 }
@@ -442,6 +448,7 @@ async fn only_a_donation_to_this_writer_can_be_paid_on_the_page(app: Application
 #[laravel::test]
 async fn a_donation_that_stripe_reports_as_paid_is_kept_once(app: Application) -> laravel::Result<()> {
     let writer = ada().await?;
+    let mail = mail::fake();
 
     report(
         &app,
@@ -472,6 +479,7 @@ async fn a_donation_that_stripe_reports_as_paid_is_kept_once(app: Application) -
         json!({ "writer_id": writer.id, "amount": 750, "stripe_payment_intent_id": "pi_test_gift" }),
     )
     .await;
+    mail.assert_queued_times::<PaymentReceipt>(1);
 
     Ok(())
 }
@@ -492,6 +500,55 @@ async fn other_checkouts_that_stripe_reports_are_left_alone(app: Application) ->
 
     app.assert_database_empty("donations").await;
     app.assert_database_empty("payments").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_giver_gets_a_receipt_by_email(app: Application) -> laravel::Result<()> {
+    let writer = ada().await?;
+    let mail = mail::fake();
+
+    report(
+        &app,
+        "checkout.session.completed",
+        checkout(&writer, "complete", "paid"),
+    )
+    .await;
+
+    let payment = Payment::query().first_or_fail().await?;
+    let receipt = format!("/receipts/{}?signature=", payment.id);
+
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to("giver@example.com")
+            && queued.subject() == "Your receipt for EUR 7.50 to Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Your donation to Ada Quill came through.")
+                    && html.contains("Donation to Ada Quill")
+                    && html.contains(&receipt)
+                    // The giver has no account, so there is no page with payments to point to.
+                    && !html.contains("/payments")
+                    && !html.contains("Thank you for the last chapter.")
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reader_who_gave_is_pointed_to_the_page_with_their_payments(app: Application) -> laravel::Result<()> {
+    let writer = ada().await?;
+    let reader = User::factory().create().await?;
+    let mut checkout = checkout(&writer, "complete", "paid");
+    checkout["metadata"]["user_id"] = json!(reader.id.to_string());
+    checkout["customer_details"] = json!({ "email": reader.email });
+    let mail = mail::fake();
+
+    report(&app, "checkout.session.completed", checkout).await;
+
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to(&reader.email) && queued.html().is_some_and(|html| html.contains("/payments\""))
+    });
 
     Ok(())
 }

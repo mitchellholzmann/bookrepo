@@ -8,6 +8,7 @@ pub mod password_reset_links;
 pub mod payment_method;
 pub mod payments;
 pub mod posts;
+pub mod receipts;
 pub mod registrations;
 pub mod sessions;
 pub mod stories;

@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{payment_method, payments, stories, support};
+use crate::http::handlers::{payment_method, payments, receipts, stories, support};
 use crate::models::{ChapterLine, Membership, Payment, Story, User, Writer};
 use crate::support::money;
 
@@ -52,40 +52,50 @@ impl NewChapters {
     }
 }
 
-/// Tells a reader that a payment for a membership came through.
+/// Tells someone that their payment came through, for a month of a membership or as a donation.
 #[derive(Mailable)]
 #[mail(subject = "Your receipt for {amount} to {writer}")]
 pub struct PaymentReceipt {
     pub amount: String,
     pub writer: String,
-    /// The tier the reader has with the writer when the email is written.
-    pub tier: String,
+    /// The tier the reader has with the writer when the email is written. Empty for a donation.
+    pub tier: Option<String>,
     pub paid_at: Timestamp,
     /// The number Stripe prints on the invoice and the receipt.
     pub number: Option<String>,
+    /// A signed link, because someone who gave without an account cannot log in.
     pub receipt_url: String,
-    pub payments_url: String,
+    /// Only for someone with an account.
+    pub payments_url: Option<String>,
 }
 
 impl PaymentReceipt {
     pub async fn new(payment: &Payment) -> laravel::Result<Self> {
         let writer = payment.writer().first_or_fail().await?;
-        let tier = payment
-            .membership()
-            .first_or_fail()
-            .await?
-            .tier()
-            .first_or_fail()
-            .await?;
+        let tier = match payment.membership_id {
+            Some(membership) => Some(
+                Membership::query()
+                    .with(Membership::tier)
+                    .find_or_fail(membership)
+                    .await?
+                    .tier
+                    .name
+                    .clone(),
+            ),
+            None => None,
+        };
 
         Ok(Self {
             amount: money::display(payment.amount, &payment.currency),
             writer: writer.pen_name,
-            tier: tier.name,
+            tier,
             paid_at: payment.paid_at,
             number: payment.number.clone(),
-            receipt_url: route!(payments::receipt::show, payment)?,
-            payments_url: route!(payments::index)?,
+            receipt_url: url::signed_route(receipts::show, payment)?,
+            payments_url: match payment.user_id {
+                Some(_) => Some(route!(payments::index)?),
+                None => None,
+            },
         })
     }
 }
