@@ -9,17 +9,17 @@ use crate::support::rich_text;
 
 pub async fn show(auth: Auth<User>, story: Story, chapter: Chapter) -> laravel::Result<Page> {
     let reader = auth.user().await?;
-    let chapters = story.chapters_for(reader.as_ref()).await?;
-    let index = chapters
-        .iter()
-        .position(|listed| listed.line.id == chapter.id)
-        .or_abort(404)?;
+    let chapters = story.chapters_out().await?;
+    let index = chapters.iter().position(|line| line.id == chapter.id).or_abort(404)?;
     let previous = index.checked_sub(1).and_then(|before| chapters.get(before));
     let next = chapters.get(index + 1);
 
+    let audience = story.audience_of(reader.as_ref()).await?;
+    let lock = story.release_mode.locks(audience, &chapters).swap_remove(index);
+
     head::merge(Head::new().title(format!("{} · {}", chapter.title, story.title)));
 
-    let Some(lock) = chapters[index].lock else {
+    let Some(lock) = lock else {
         return Ok(inertia::render(
             "stories/chapters/Show",
             props! {
@@ -40,16 +40,7 @@ pub async fn show(auth: Auth<User>, story: Story, chapter: Chapter) -> laravel::
         .tier_waits()
         .await?
         .into_iter()
-        .find(|tier| {
-            story
-                .release_mode
-                .lock(
-                    tier.wait.unwrap_or(story.public_wait),
-                    chapter.published_at,
-                    chapters.len() - index,
-                )
-                .is_none()
-        })
+        .find(|tier| story.release_mode.locks(tier.audience(), &chapters)[index].is_none())
         .map(|tier| tier.name);
 
     // The text of a locked chapter never leaves the server, only its first words.

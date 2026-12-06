@@ -5,7 +5,7 @@ use laravel::mail;
 use laravel::time::Timestamp;
 
 use crate::mail::NewChapters;
-use crate::models::{ChapterLine, Story, User};
+use crate::models::{Audience, ChapterLine, Story, User};
 
 #[derive(db::FromRow)]
 struct Follower {
@@ -38,20 +38,20 @@ async fn announce(story: &Story) -> laravel::Result<()> {
     let until = Timestamp::from_second(laravel::now().timestamp().as_second() - 1)?;
     let chapters = story.chapters_out().await?;
 
-    let opened = |wait: u32| -> Vec<Option<Timestamp>> {
+    let opened = |audience: Audience| -> Vec<Option<Timestamp>> {
         story
             .release_mode
-            .openings(wait, &chapters)
+            .openings(audience, &chapters)
             .into_iter()
             .map(|opening| opening.filter(|opening| *opening <= until))
             .collect()
     };
-    let to_everyone = opened(story.public_wait);
+    let to_everyone = opened(story.everyone());
     let to_tiers: HashMap<u64, Vec<Option<Timestamp>>> = story
         .tier_waits()
         .await?
         .into_iter()
-        .map(|tier| (tier.id, opened(tier.wait.unwrap_or(story.public_wait))))
+        .map(|tier| (tier.id, opened(tier.audience())))
         .collect();
 
     let Some(latest) = to_tiers

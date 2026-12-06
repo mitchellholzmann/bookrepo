@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import type { ChapterAccess } from '../../../components/ChapterAccessField';
 import ChapterList from '../../../components/ChapterList';
 import Cover from '../../../components/Cover';
 import AppLayout from '../../../layouts/AppLayout';
@@ -18,6 +19,8 @@ interface Props {
         title: string;
         state: PublishState;
         published_at: string | null;
+        access: ChapterAccess;
+        minimum_tier: string | null;
     }[];
 }
 

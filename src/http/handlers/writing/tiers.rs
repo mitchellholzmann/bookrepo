@@ -2,9 +2,10 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{Tier, TierPolicy, User};
+use crate::models::{Chapter, Tier, TierPolicy, User};
 
 #[laravel::input(fills = Tier)]
 #[validate(authenticated)]
@@ -69,6 +70,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, tier: Tier) -> larav
         "writing/tiers/Edit",
         props! {
             tier => json!({ "id": tier.id, "name": tier.name, "description": tier.description }),
+            in_use => in_use(&tier).await?,
         },
     ))
 }
@@ -82,7 +84,19 @@ pub async fn update(mut tier: Tier, Valid(form): Valid<EditTier>) -> laravel::Re
 pub async fn destroy(Authenticated(user): Authenticated<User>, tier: Tier) -> laravel::Result<Redirect> {
     user.authorize(TierPolicy::delete, &tier).await?;
 
+    if in_use(&tier).await? {
+        invalid!(tier => "This tier cannot be deleted while chapters are kept for it.");
+    }
+
     tier.delete().await?;
 
     Ok(redirect!(index).with("status", "Your tier is deleted."))
+}
+
+/// Whether something is kept for this tier. Without the tier it would open to everyone.
+async fn in_use(tier: &Tier) -> laravel::Result<bool> {
+    Chapter::query()
+        .filter(Chapter::minimum_tier_id.eq(tier.id))
+        .exists()
+        .await
 }

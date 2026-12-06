@@ -12,12 +12,15 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { publishStateLabel, type PublishState } from '../lib/publishState';
+import type { ChapterAccess } from './ChapterAccessField';
 
 interface Chapter {
     id: number;
     title: string;
     state: PublishState;
     published_at: string | null;
+    access: ChapterAccess;
+    minimum_tier: string | null;
 }
 
 interface Props {
@@ -207,7 +210,11 @@ function Row({ storyId, chapter, index, count, sortable, onStep }: RowProps) {
                 >
                     {chapter.title}
                 </Link>
-                <span className="text-sm text-zinc-600">{publishStateLabel(chapter.state, chapter.published_at)}</span>
+                <span className="text-sm text-zinc-600">
+                    {publishStateLabel(chapter.state, chapter.published_at)}
+                    {chapter.access === 'open' && ', for everyone'}
+                    {chapter.access === 'tier' && `, for the tier ${chapter.minimum_tier}`}
+                </span>
             </div>
             {sortable && (
                 <div className="flex shrink-0 gap-4">

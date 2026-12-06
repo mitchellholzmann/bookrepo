@@ -12,9 +12,10 @@ interface Props {
         name: string;
         description: string | null;
     };
+    in_use: boolean;
 }
 
-export default function Edit({ tier }: Props) {
+export default function Edit({ tier, in_use: inUse }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -46,12 +47,24 @@ export default function Edit({ tier }: Props) {
                     </>
                 )}
             </Form>
-            <DeleteSection
-                action={`/writing/tiers/${tier.id}`}
-                heading="Delete this tier"
-                warning="A deleted tier cannot be brought back. Readers who have this tier lose it."
-                label="Delete tier"
-            />
+            {inUse ? (
+                <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
+                    <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
+                        Delete this tier
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        This tier cannot be deleted while chapters are kept for it. Give those chapters other readers
+                        first.
+                    </p>
+                </section>
+            ) : (
+                <DeleteSection
+                    action={`/writing/tiers/${tier.id}`}
+                    heading="Delete this tier"
+                    warning="A deleted tier cannot be brought back. Readers who have this tier lose it."
+                    label="Delete tier"
+                />
+            )}
         </AppLayout>
     );
 }

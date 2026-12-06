@@ -1,5 +1,6 @@
 import { Form, Link } from '@inertiajs/react';
 
+import ChapterAccessField, { type ChapterAccess } from '../../../components/ChapterAccessField';
 import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
 import PublishFields from '../../../components/PublishFields';
@@ -19,10 +20,13 @@ interface Props {
         body: string;
         state: PublishState;
         published_at: string | null;
+        access: ChapterAccess;
+        minimum_tier_id: number | null;
     };
+    tiers: { id: number; name: string }[];
 }
 
-export default function Edit({ story, chapter }: Props) {
+export default function Edit({ story, chapter, tiers }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -51,6 +55,12 @@ export default function Edit({ story, chapter }: Props) {
                         />
                         <RichTextEditor label="Text" name="body" defaultValue={chapter.body} error={errors.body} />
                         <PublishFields state={chapter.state} publishedAt={chapter.published_at} errors={errors} />
+                        <ChapterAccessField
+                            access={chapter.access}
+                            minimumTierId={chapter.minimum_tier_id}
+                            tiers={tiers}
+                            errors={errors}
+                        />
                         <SubmitButton processing={processing}>Save</SubmitButton>
                     </>
                 )}

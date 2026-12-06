@@ -11,10 +11,10 @@ mod user;
 mod writer;
 
 pub use access_grant::{AccessGrant, AccessGrantFactory};
-pub use chapter::{Chapter, ChapterFactory, ChapterLine};
+pub use chapter::{Chapter, ChapterAccess, ChapterFactory, ChapterLine};
 pub use post::{Post, PostFactory, PostLine, PostPolicy};
 pub use publish_state::PublishState;
-pub use release::{ListedChapter, Lock, ReleaseMode, TierWait};
+pub use release::{Audience, ListedChapter, Lock, ReleaseMode, TierWait};
 pub use role::Role;
 pub use site_settings::SiteSettings;
 pub use story::{Story, StoryFactory, StoryPolicy, StoryStatus};

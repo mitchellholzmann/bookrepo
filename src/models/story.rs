@@ -10,7 +10,7 @@ use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_permission::HasRoles;
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Chapter, ChapterLine, ListedChapter, ReleaseMode, Role, TierWait, User, Writer};
+use crate::models::{Audience, Chapter, ChapterLine, ListedChapter, ReleaseMode, Role, TierWait, User, Writer};
 
 #[model(hooks)]
 pub struct Story {
@@ -58,9 +58,18 @@ impl Story {
     /// The chapters readers can open, in reading order.
     pub async fn chapters_out(&self) -> laravel::Result<Vec<ChapterLine>> {
         db::table("chapters")
-            .select(["id", "title", "published_at"])
-            .filter(col("story_id").eq(self.id) & col("published_at").le(laravel::now().timestamp()))
-            .order_by("position")
+            .left_join("tiers", col("tiers.id").eq(col("chapters.minimum_tier_id")))
+            .select([
+                "chapters.id",
+                "chapters.title",
+                "chapters.published_at",
+                "chapters.always_open",
+                "tiers.level as minimum_level",
+                "tiers.name as minimum_tier",
+            ])
+            .filter(col("chapters.story_id").eq(self.id))
+            .filter(col("chapters.published_at").le(laravel::now().timestamp()))
+            .order_by("chapters.position")
             .get()
             .await
     }
@@ -68,39 +77,43 @@ impl Story {
     /// The chapters that are out, in reading order, with what keeps this reader from opening each.
     pub async fn chapters_for(&self, reader: Option<&User>) -> laravel::Result<Vec<ListedChapter>> {
         let chapters = self.chapters_out().await?;
-        let wait = self.wait_for(reader).await?;
-        let count = chapters.len();
+        let audience = self.audience_of(reader).await?;
+        let locks = self.release_mode.locks(audience, &chapters);
 
         Ok(chapters
             .into_iter()
-            .enumerate()
-            .map(|(index, line)| ListedChapter {
-                lock: self.release_mode.lock(wait, line.published_at, count - index),
-                line,
-            })
+            .zip(locks)
+            .map(|(line, lock)| ListedChapter { line, lock })
             .collect())
     }
 
-    /// How far this reader stays behind the newest chapter, in days or chapters.
-    pub async fn wait_for(&self, reader: Option<&User>) -> laravel::Result<u32> {
+    /// Readers without a tier.
+    pub fn everyone(&self) -> Audience {
+        Audience::Readers {
+            wait: self.public_wait,
+            level: 0,
+        }
+    }
+
+    /// The audience a reader belongs to: by their tier with the writer, if they have one.
+    pub async fn audience_of(&self, reader: Option<&User>) -> laravel::Result<Audience> {
         let Some(reader) = reader else {
-            return Ok(self.public_wait);
+            return Ok(self.everyone());
         };
 
         if reader.can(StoryPolicy::update, self).await? || reader.has_role(Role::Admin).await? {
-            return Ok(0);
+            return Ok(Audience::Everything);
         }
 
         let Some(tier) = reader.tier_with(self.writer_id).await? else {
-            return Ok(self.public_wait);
+            return Ok(self.everyone());
         };
-        let waits = self.tier_waits().await?;
+        let tiers = self.tier_waits().await?;
 
-        Ok(waits
+        Ok(tiers
             .iter()
             .find(|wait| wait.id == tier.id)
-            .and_then(|wait| wait.wait)
-            .unwrap_or(self.public_wait))
+            .map_or(self.everyone(), TierWait::audience))
     }
 
     /// How far each tier of the writer stays behind the newest chapter, from
@@ -112,7 +125,7 @@ impl Story {
                 "tier_waits",
                 col("tier_waits.tier_id").eq(col("tiers.id")) & col("tier_waits.story_id").eq(self.id),
             )
-            .select(["tiers.id", "tiers.name", "tier_waits.wait"])
+            .select(["tiers.id", "tiers.name", "tiers.level", "tier_waits.wait"])
             .filter(col("tiers.writer_id").eq(self.writer_id))
             .order_by("tiers.level")
             .get()

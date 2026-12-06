@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 
 import ChapterNav, { type Neighbour } from '../../../components/ChapterNav';
 import AppLayout from '../../../layouts/AppLayout';
-import { opensWhen, type Lock } from '../../../lib/locks';
+import { lockSentence, type Lock } from '../../../lib/locks';
 
 interface Props {
     story: {
@@ -50,10 +50,12 @@ export default function Locked({ story, chapter, lock, open_to: openTo, previous
                     className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-6"
                 >
                     <h2 id="locked-heading" className="text-lg font-semibold tracking-tight">
-                        This chapter is not open to you yet
+                        {'tier' in lock ? 'This chapter is for supporters' : 'This chapter is not open to you yet'}
                     </h2>
-                    <p className="text-zinc-700">It opens {opensWhen(lock)}.</p>
-                    {openTo && <p className="text-zinc-700">Readers with the tier {openTo} can read it now.</p>}
+                    <p className="text-zinc-700">{lockSentence(lock)}</p>
+                    {openTo && !('tier' in lock) && (
+                        <p className="text-zinc-700">Readers with the tier {openTo} can read it now.</p>
+                    )}
                     {!auth.user && (
                         <p className="text-zinc-700">
                             Do you have a tier?{' '}

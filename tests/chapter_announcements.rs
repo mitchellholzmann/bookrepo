@@ -226,3 +226,32 @@ async fn a_new_chapter_tells_followers_about_the_older_chapter_it_opens(_app: Ap
 
     Ok(())
 }
+
+#[laravel::test]
+async fn only_followers_with_the_tier_hear_about_a_chapter_that_is_kept_for_it(
+    _app: Application,
+) -> laravel::Result<()> {
+    let (story, _) = followed_story().await?;
+    let writer = story.writer().first_or_fail().await?;
+    let patron_tier = create!(Tier::factory() { writer: &writer }).await?;
+    let patron = follower(&story, "patron@example.com").await?;
+    create!(AccessGrant::factory() { user: &patron, tier: &patron_tier }).await?;
+    create!(Chapter::factory() {
+        story: &story,
+        position: 2,
+        title: "The bonus",
+        published_at: an_hour_ago(),
+        minimum_tier_id: Some(patron_tier.id),
+    })
+    .await?;
+    let mail = mail::fake();
+
+    announce_chapters().await?;
+
+    mail.assert_queued_times::<NewChapters>(1);
+    mail.assert_queued_where::<NewChapters>(|queued| {
+        queued.has_to("patron@example.com") && queued.subject() == "New chapter of The Lighthouse: The bonus"
+    });
+
+    Ok(())
+}

@@ -68,7 +68,12 @@ pub async fn store(
 pub async fn show(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
     user.authorize(StoryPolicy::update, &story).await?;
 
-    let chapters = story.chapters().order_by(Chapter::position).get().await?;
+    let chapters = story
+        .chapters()
+        .with(Chapter::minimum_tier)
+        .order_by(Chapter::position)
+        .get()
+        .await?;
 
     head::merge(Head::new().title(&story.title));
 
@@ -89,6 +94,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, story: Story) -> lar
                         "title": chapter.title,
                         "state": chapter.publish_state(),
                         "published_at": chapter.published_at,
+                        "access": chapter.access(),
+                        "minimum_tier": chapter.minimum_tier.as_ref().map(|tier| &tier.name),
                     })
                 })
                 .collect::<Vec<_>>(),

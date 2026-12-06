@@ -1,5 +1,6 @@
 import { Form, Link } from '@inertiajs/react';
 
+import ChapterAccessField from '../../../components/ChapterAccessField';
 import Field from '../../../components/Field';
 import PublishFields from '../../../components/PublishFields';
 import RichTextEditor from '../../../components/RichTextEditor';
@@ -11,9 +12,10 @@ interface Props {
         id: number;
         title: string;
     };
+    tiers: { id: number; name: string }[];
 }
 
-export default function Create({ story }: Props) {
+export default function Create({ story, tiers }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -31,6 +33,7 @@ export default function Create({ story }: Props) {
                         <Field label="Title" name="title" maxLength={255} required error={errors.title} />
                         <RichTextEditor label="Text" name="body" error={errors.body} />
                         <PublishFields errors={errors} />
+                        <ChapterAccessField tiers={tiers} errors={errors} />
                         <SubmitButton processing={processing}>Add chapter</SubmitButton>
                     </>
                 )}
