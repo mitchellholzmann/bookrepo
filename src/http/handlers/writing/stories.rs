@@ -10,6 +10,8 @@ use crate::models::{Chapter, Story, StoryPolicy, StoryStatus, User};
 pub mod chapter_order;
 pub mod chapters;
 pub mod cover;
+pub mod goal_order;
+pub mod goals;
 pub mod release;
 
 #[laravel::input(fills = Story)]

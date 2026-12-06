@@ -131,6 +131,8 @@ pub fn routes(route: &mut Router) {
                 route.get("/payments", payments::index);
                 resource!(stories::chapters).scope_bindings();
                 resource!(stories::chapter_order).single();
+                resource!(stories::goals).scope_bindings();
+                resource!(stories::goal_order).single();
                 resource!(stories::cover).single();
                 resource!(stories::release).single();
             });

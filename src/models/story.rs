@@ -11,7 +11,7 @@ use spatie_permission::HasRoles;
 use spatie_sluggable::SlugOptions;
 
 use crate::models::{
-    Audience, Chapter, ChapterLine, ListedChapter, Lock, Purchase, ReleaseMode, Role, TierWait, User, Writer,
+    Audience, Chapter, ChapterLine, Goal, ListedChapter, Lock, Purchase, ReleaseMode, Role, TierWait, User, Writer,
 };
 
 #[model(hooks)]
@@ -39,6 +39,8 @@ pub struct Story {
     pub writer: BelongsTo<Writer>,
     #[has_many]
     pub chapters: HasMany<Chapter>,
+    #[has_many]
+    pub goals: HasMany<Goal>,
     #[belongs_to_many(table = "follows")]
     pub followers: BelongsToMany<User>,
 }
@@ -203,6 +205,23 @@ impl Story {
     /// Stories with at least one chapter that readers can open.
     pub fn is_public(stories: Builder<Self>) -> Builder<Self> {
         stories.has_where(Self::chapters, Chapter::is_out())
+    }
+
+    pub async fn next_goal_position(&self) -> laravel::Result<i32> {
+        let last = self.goals().max(Goal::position).await?;
+
+        Ok(last.unwrap_or(0) + 1)
+    }
+
+    pub async fn arrange_goals(&self, ids: &[u64]) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            for (position, id) in (1..).zip(ids) {
+                update!(self.goals().filter(Goal::id.eq(*id)) { position: position }).await?;
+            }
+
+            Ok(())
+        })
+        .await
     }
 
     pub async fn arrange_chapters(&self, ids: &[u64]) -> laravel::Result<()> {
