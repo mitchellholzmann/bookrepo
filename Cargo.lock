@@ -898,6 +898,8 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "xmlparser",
+ "zip",
 ]
 
 [[package]]

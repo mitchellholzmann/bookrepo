@@ -31,6 +31,10 @@ spatie-laravel-stripe-webhooks = { version = "0.1.2", features = ["database-mysq
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+xmlparser = "0.13"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
