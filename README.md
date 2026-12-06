@@ -47,6 +47,7 @@ What works today:
 - A goal that is reached shows on the page of the story as in progress until its chapter is out. The writer says which chapter came from it, and that chapter thanks the readers who gave, unless they gave without a name
 - Cancelling a chapter goal: what readers gave for it goes back to them, with an email that says why, and the next goal in the queue takes over
 - Points: a writer can let a tier come with points for every month a member pays for. A reader sees on a page how many points they have with a writer and when these run out, which is three months after they came
+- Points in chapter goals: a reader puts points into the goal of a story that collects, where one point fills 1.00. The writer sees which part of a goal came as points, since that part brings in no money. When a goal is cancelled the points go back to the reader, with an email and three months to use them again
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
