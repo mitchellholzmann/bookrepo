@@ -1,4 +1,4 @@
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 use app::models::{Book, Chapter, Role, Story, User, Writer};
 use laravel::http::client::Attachment;
@@ -6,7 +6,8 @@ use laravel::model::create;
 use laravel::storage;
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
-use zip::ZipArchive;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /// The writer Ada Keeper and her story The Lighthouse, with three chapters that are out and one that is not.
 async fn story() -> laravel::Result<(User, Story, Vec<Chapter>)> {
@@ -53,6 +54,19 @@ fn file(epub: &[u8], name: &str) -> String {
         .expect("text");
 
     text
+}
+
+/// An EPUB file as a writer could make it with a program of their own.
+fn made_by_hand() -> Vec<u8> {
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let plain = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+
+    archive.start_file("mimetype", plain).expect("a file");
+    archive.write_all(b"application/epub+zip").expect("bytes");
+    archive.start_file("OEBPS/note.txt", plain).expect("a file");
+    archive.write_all(b"Set by hand in the lighthouse.").expect("bytes");
+
+    archive.finish().expect("an archive").into_inner()
 }
 
 #[laravel::test]
@@ -165,6 +179,179 @@ async fn only_the_writer_of_a_story_downloads_the_files_of_its_books(app: Applic
     app.get(&theirs).acting_as(&reader).await.assert_forbidden();
     app.get(&misplaced).acting_as(&user).await.assert_not_found();
     app.get(&theirs).await.assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_gives_a_book_a_file_of_their_own(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, story, _) = story().await?;
+    let book = create!(Book::factory() { story: &story, title: "The Lighthouse" }).await?;
+    let address = format!("/writing/stories/{}/books/{}", story.id, book.id);
+
+    app.get(format!("{address}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("book.own_file", false);
+
+    app.post(format!("{address}/file"))
+        .acting_as(&user)
+        .attach(
+            "file",
+            Attachment::from_data(made_by_hand(), "My Lighthouse (final).epub"),
+        )
+        .await
+        .assert_redirect_to(format!("{address}/edit"))
+        .assert_session_has("status", "Your file is saved. Readers get it from now on.");
+
+    app.get(format!("{address}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("book.own_file", true);
+
+    let response = app.get(format!("{address}/file")).acting_as(&user).await;
+
+    response
+        .assert_ok()
+        .assert_download("the-lighthouse.epub")
+        .assert_header("content-type", "application/epub+zip");
+    assert!(response.text().contains("Set by hand in the lighthouse."));
+
+    // A second file takes the place of the first.
+    app.post(format!("{address}/file"))
+        .acting_as(&user)
+        .attach("file", Attachment::from_data(made_by_hand(), "again.epub"))
+        .await
+        .assert_redirect();
+
+    app.assert_database_count("media", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_of_a_writer_is_kept_where_only_the_site_reaches_it(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, story, _) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+
+    app.post(format!("/writing/stories/{}/books/{}/file", story.id, book.id))
+        .acting_as(&user)
+        .attach("file", Attachment::from_data(made_by_hand(), "mine.epub"))
+        .await
+        .assert_redirect();
+
+    let file = book.own_file().await?.expect("the book has a file of the writer");
+
+    assert_eq!(file.disk, "local");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_of_a_writer_has_to_be_an_epub_of_at_most_ten_megabytes(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, story, _) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+    let address = format!("/writing/stories/{}/books/{}/file", story.id, book.id);
+
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("book.txt", SimpleFileOptions::default())?;
+    zip.write_all(b"Not a book.")?;
+
+    for file in [
+        Attachment::from_data("Not a book.", "book.epub"),
+        Attachment::from_data(zip.finish()?.into_inner(), "book.epub"),
+        Attachment::fake("book.epub", 11_000),
+    ] {
+        app.post(&address)
+            .acting_as(&user)
+            .attach("file", file)
+            .await
+            .assert_invalid(&["file"]);
+    }
+
+    app.post(&address).acting_as(&user).await.assert_invalid(&["file"]);
+
+    app.assert_database_empty("media").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn without_the_file_of_the_writer_readers_get_the_chapters_again(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, story, _) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+    let address = format!("/writing/stories/{}/books/{}", story.id, book.id);
+
+    app.post(format!("{address}/file"))
+        .acting_as(&user)
+        .attach("file", Attachment::from_data(made_by_hand(), "mine.epub"))
+        .await
+        .assert_redirect();
+
+    app.delete(format!("{address}/file"))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("{address}/edit"))
+        .assert_session_has(
+            "status",
+            "Your file is removed. Readers get a file made from the chapters again.",
+        );
+
+    app.assert_database_empty("media").await;
+    assert!(book.own_file().await?.is_none());
+
+    let response = app.get(format!("{address}/file")).acting_as(&user).await;
+
+    response.assert_ok();
+    assert!(!response.text().contains("Set by hand in the lighthouse."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_file_of_a_writer_goes_away_with_the_book(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, story, _) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+    let address = format!("/writing/stories/{}/books/{}", story.id, book.id);
+
+    app.post(format!("{address}/file"))
+        .acting_as(&user)
+        .attach("file", Attachment::from_data(made_by_hand(), "mine.epub"))
+        .await
+        .assert_redirect();
+
+    app.delete(&address).acting_as(&user).await.assert_redirect();
+
+    app.assert_database_empty("media").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_writer_of_a_story_changes_the_files_of_its_books(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let (user, _, _) = story().await?;
+    let reader = User::factory().create().await?;
+    let book = Book::factory().create().await?;
+    let theirs = format!("/writing/stories/{}/books/{}/file", book.story_id, book.id);
+
+    for someone in [&user, &reader] {
+        app.post(&theirs)
+            .acting_as(someone)
+            .attach("file", Attachment::from_data(made_by_hand(), "mine.epub"))
+            .await
+            .assert_forbidden();
+        app.delete(&theirs).acting_as(someone).await.assert_forbidden();
+    }
+
+    app.assert_database_empty("media").await;
 
     Ok(())
 }

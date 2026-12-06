@@ -3,7 +3,7 @@ use laravel::http::Download;
 use laravel::model::{BelongsTo, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use spatie_medialibrary::{Collection, MediaLibrary, ModelRef};
+use spatie_medialibrary::{Collection, Media, MediaLibrary, ModelRef};
 
 use crate::http::handlers::stories;
 use crate::models::{Chapter, Story};
@@ -39,6 +39,9 @@ pub struct Book {
 }
 
 impl Book {
+    pub const FILES: &str = "file";
+    const EPUB: &str = "application/epub+zip";
+
     /// The chapters of the story that are in the book, in reading order.
     pub async fn chapters(&self) -> laravel::Result<Builder<Chapter>> {
         let mut chapters = Chapter::query().filter(Chapter::story_id.eq(self.story_id));
@@ -66,14 +69,37 @@ impl Book {
         Story::cover_url_of(&self.media_owner()?).await
     }
 
-    /// The book as a download: a file made from the chapters as they are now.
+    /// A file of the book that the writer made themselves. It is kept where only the site reaches it.
+    pub fn files() -> Collection {
+        // The library sees an EPUB as the zip archive it is. The form checks that it is a book.
+        Collection::new(Self::FILES)
+            .single_file()
+            .use_disk("local")
+            .accepts_mime_types(["application/zip", Self::EPUB])
+    }
+
+    pub async fn own_file(&self) -> laravel::Result<Option<Media>> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+
+        Ok(library.get_first_media(&self.media_owner()?, Self::FILES).await?)
+    }
+
+    /// The book as a download: the file of the writer, or else one made from the chapters as they are now.
     pub async fn download(&self) -> laravel::Result<Response> {
         let name = match self.title.slug() {
             slug if slug.is_empty() => "book.epub".to_string(),
             slug => format!("{slug}.epub"),
         };
+        let Some(file) = self.own_file().await? else {
+            return Ok(Download::new(name, self.epub().await?).into_response());
+        };
+        let library = laravel::resolve::<MediaLibrary>().await?;
 
-        Ok(Download::new(name, self.epub().await?).into_response())
+        Ok(library
+            .response(&file, "", false)?
+            .name(name)
+            .content_type(Self::EPUB)
+            .into_response())
     }
 
     /// The chapters in the book that are out, as an EPUB file.

@@ -54,6 +54,7 @@ pub fn configure() -> ApplicationBuilder {
                 library.register_collection(Writer::META.morph, Writer::avatars());
                 library.register_collection(Story::META.morph, Story::covers());
                 library.register_collection(Book::META.morph, Book::covers());
+                library.register_collection(Book::META.morph, Book::files());
 
                 Ok(library)
             });

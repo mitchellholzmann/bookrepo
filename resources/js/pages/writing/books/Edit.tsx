@@ -18,6 +18,8 @@ interface Props {
         on_sale: boolean;
         language: string;
         cover_url: string | null;
+        /** The writer uploaded a file of their own, which readers get. */
+        own_file: boolean;
         /** How many chapters in the book are out. */
         chapters_out: number;
     };
@@ -45,7 +47,7 @@ export default function Edit({ story, book, chapters, currency }: Props) {
                 )}
             </Form>
             <CoverForm action={`${books}/${book.id}/cover`} url={book.cover_url} />
-            <BookFileForm action={`${books}/${book.id}/file`} chaptersOut={book.chapters_out} />
+            <BookFileForm action={`${books}/${book.id}/file`} ownFile={book.own_file} chaptersOut={book.chapters_out} />
             <DeleteSection
                 action={`${books}/${book.id}`}
                 heading="Delete this book"

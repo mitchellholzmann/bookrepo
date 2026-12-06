@@ -175,6 +175,7 @@ pub async fn edit(
                 "on_sale": book.on_sale,
                 "language": book.language,
                 "cover_url": book.cover_url().await?,
+                "own_file": book.own_file().await?.is_some(),
                 "chapters_out": book.chapters().await?.filter(Chapter::is_out()).count().await?,
             }),
             chapters => chapters_of(&story).await?,
