@@ -1,0 +1,219 @@
+use std::collections::BTreeMap;
+
+use app::jobs::RecordPayment;
+use app::models::{Membership, Payment, PointChange, PointEntry, Refund, Tier, User, Writer};
+use laravel::http::client::{self, HttpFake};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use spatie_laravel_stripe_webhooks::webhook_client::WebhookCall;
+
+fn taking_payments() -> Application {
+    app::testing::configure()
+        .with_envs([("STRIPE_KEY", "pk_test_example"), ("STRIPE_SECRET", "sk_test_example")])
+        .create()
+}
+
+/// A reader who pays for the tier Patron of Ada Quill, which comes with five points a month.
+/// Stripe knows the membership as `sub_test`.
+async fn member() -> laravel::Result<(User, Tier, Membership)> {
+    let reader = User::factory().create().await?;
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let tier = create!(Tier::factory() { writer: &writer, name: "Patron", level: 2, points: 5_u32 }).await?;
+    let membership = create!(Membership::factory() {
+        user: &reader,
+        tier: &tier,
+        stripe_subscription_id: "sub_test",
+    })
+    .await?;
+
+    Ok((reader, tier, membership))
+}
+
+/// Stripe, where the subscription `sub_test` is of this reader and for this tier.
+fn stripe_with(reader: &User, tier: &Tier) -> HttpFake {
+    let now = laravel::now().timestamp().as_second();
+
+    client::fake()
+        .with(
+            "api.stripe.com/v1/subscriptions/sub_test",
+            json!({
+                "id": "sub_test",
+                "status": "active",
+                "cancel_at_period_end": false,
+                "ended_at": null,
+                "metadata": { "user_id": reader.id.to_string(), "tier_id": tier.id.to_string() },
+                "items": { "data": [{
+                    "id": "si_test",
+                    "current_period_start": now,
+                    "current_period_end": now + 30 * 86_400,
+                    "price": { "unit_amount": 500, "currency": "eur" },
+                }] },
+            }),
+        )
+        .with(
+            "api.stripe.com/v1/invoice_payments*",
+            json!({ "object": "list", "has_more": false, "data": [{ "id": "inpay_test", "invoice": "in_test", "status": "paid" }] }),
+        )
+        .prevent_stray_requests()
+}
+
+fn webhook_call(kind: &str, object: Value) -> WebhookCall {
+    let moment = laravel::now().timestamp().to_string();
+
+    WebhookCall {
+        id: 1,
+        name: "stripe".into(),
+        url: "http://localhost/api/stripe/webhook".into(),
+        headers: BTreeMap::new(),
+        payload: json!({ "id": "evt_test", "type": kind, "data": { "object": object } }),
+        attachments: None,
+        exception: None,
+        created_at: moment.clone(),
+        updated_at: moment,
+    }
+}
+
+/// Stripe reports that the invoice `in_test` for a month of the membership `sub_test` is paid.
+async fn report_a_paid_month(app: &Application) {
+    let invoice = json!({
+        "id": "in_test",
+        "number": "TEST-0001",
+        "currency": "eur",
+        "amount_paid": 500,
+        "status": "paid",
+        "status_transitions": { "paid_at": laravel::now().timestamp().as_second() },
+        "parent": { "subscription_details": { "subscription": "sub_test" } },
+    });
+
+    app.job(RecordPayment {
+        webhook_call: webhook_call("invoice.paid", invoice),
+    })
+    .await
+    .assert_succeeded();
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_paid_month_brings_the_points_of_the_tier(app: Application) -> laravel::Result<()> {
+    let (reader, tier, _) = member().await?;
+    let _http = stripe_with(&reader, &tier);
+    app.freeze_second();
+
+    report_a_paid_month(&app).await;
+
+    let payment = Payment::query().first_or_fail().await?;
+    let earned = PointEntry::query().first_or_fail().await?;
+
+    assert_eq!(earned.user_id, reader.id);
+    assert_eq!(earned.writer_id, tier.writer_id);
+    assert_eq!(earned.kind, PointChange::Earned);
+    assert_eq!(earned.amount, 5);
+    assert_eq!(earned.remaining, 5);
+    assert_eq!(earned.payment_id, Some(payment.id));
+    assert_eq!(earned.expires_at, Some(laravel::now().plus(3.months()).timestamp()));
+    assert_eq!(PointEntry::balance(reader.id, tier.writer_id).await?, 5);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_payment_brings_its_points_once(app: Application) -> laravel::Result<()> {
+    let (reader, tier, _) = member().await?;
+    let _http = stripe_with(&reader, &tier);
+
+    report_a_paid_month(&app).await;
+    report_a_paid_month(&app).await;
+
+    let payment = Payment::query().first_or_fail().await?;
+
+    assert!(PointEntry::earn(&payment).await?.is_none());
+    app.assert_database_count("point_entries", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_writer_without_points_on_a_tier_gives_none(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let tier = create!(Tier::factory() { name: "Patron" }).await?;
+    create!(Membership::factory() { user: &reader, tier: &tier, stripe_subscription_id: "sub_test" }).await?;
+    let http = client::fake().prevent_stray_requests();
+
+    report_a_paid_month(&app).await;
+
+    app.assert_database_count("payments", 1).await;
+    app.assert_database_empty("point_entries").await;
+    assert!(http.sent().is_empty());
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn the_points_are_those_of_the_tier_the_month_was_paid_for(app: Application) -> laravel::Result<()> {
+    let (reader, patron, mut membership) = member().await?;
+    let friend = create!(Tier::factory() {
+        writer_id: patron.writer_id,
+        name: "Friend",
+        level: 3,
+        points: 12_u32,
+    })
+    .await?;
+    // The reader went up a tier at Stripe, and the payment for it is reported before the change is.
+    let _http = stripe_with(&reader, &friend);
+
+    report_a_paid_month(&app).await;
+
+    membership.refresh().await?;
+    assert_eq!(membership.tier_id, friend.id);
+    assert_eq!(PointEntry::balance(reader.id, patron.writer_id).await?, 12);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_month_of_a_tier_without_points_brings_none(app: Application) -> laravel::Result<()> {
+    let (reader, patron, _) = member().await?;
+    let free = create!(Tier::factory() { writer_id: patron.writer_id, name: "Reader", level: 1 }).await?;
+    let _http = stripe_with(&reader, &free);
+
+    report_a_paid_month(&app).await;
+
+    app.assert_database_count("payments", 1).await;
+    app.assert_database_empty("point_entries").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_payment_that_went_back_brings_no_points(app: Application) -> laravel::Result<()> {
+    let (reader, tier, membership) = member().await?;
+    let _http = stripe_with(&reader, &tier);
+    let payment = create!(Payment::factory() {
+        user: &reader,
+        writer_id: tier.writer_id,
+        membership: &membership,
+    })
+    .await?;
+    create!(Refund::factory() { payment: &payment, amount: 500_u32 }).await?;
+
+    assert!(PointEntry::earn(&payment).await?.is_none());
+    app.assert_database_empty("point_entries").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn points_run_out_three_months_after_they_came(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let writer = Writer::factory().create().await?;
+    create!(PointEntry::factory() { user: &reader, writer: &writer }).await?;
+    create!(PointEntry::factory() { user: &reader, amount: 9, remaining: 9_u32 }).await?;
+
+    app.travel(89.days());
+    assert_eq!(PointEntry::balance(reader.id, writer.id).await?, 5);
+
+    app.travel(4.days());
+    assert_eq!(PointEntry::balance(reader.id, writer.id).await?, 0);
+
+    Ok(())
+}
