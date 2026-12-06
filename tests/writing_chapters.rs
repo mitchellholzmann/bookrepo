@@ -91,6 +91,106 @@ async fn the_text_of_a_chapter_is_cleaned(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test]
+async fn a_writer_sees_their_chapter_in_the_form(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let chapter = create!(Chapter::factory() {
+        story: &story,
+        title: "The letter",
+        body: "<p>It came on a Tuesday.</p>",
+    })
+    .await?;
+
+    app.get(format!("/writing/stories/{}/chapters/{}/edit", story.id, chapter.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/chapters/Edit")
+        .equals("story.title", "The Lighthouse")
+        .equals("chapter.id", chapter.id)
+        .equals("chapter.title", "The letter")
+        .equals("chapter.body", "<p>It came on a Tuesday.</p>");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_change_their_chapter(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let chapter = create!(Chapter::factory() { story: &story, position: 3 }).await?;
+
+    app.put(format!("/writing/stories/{}/chapters/{}", story.id, chapter.id))
+        .acting_as(&user)
+        .form([
+            ("title", "The answer"),
+            ("body", r#"<p style="color: red">She wrote <strong>back</strong>.</p>"#),
+        ])
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}/chapters/{}/edit", story.id, chapter.id))
+        .assert_session_has("status", "The chapter is saved.");
+
+    app.assert_database_has(
+        "chapters",
+        json!({
+            "id": chapter.id,
+            "position": 3,
+            "title": "The answer",
+            "body": "<p>She wrote <strong>back</strong>.</p>",
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_chapter_is_only_found_under_its_own_story(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let mut elsewhere = create!(Chapter::factory() { title: "Not yours" }).await?;
+
+    app.get(format!("/writing/stories/{}/chapters/{}/edit", story.id, elsewhere.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.put(format!("/writing/stories/{}/chapters/{}", story.id, elsewhere.id))
+        .acting_as(&user)
+        .form([("title", "Stolen")])
+        .await
+        .assert_not_found();
+
+    elsewhere.refresh().await?;
+
+    assert_eq!(elsewhere.title, "Not yours");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_change_a_chapter_of_another_writer(app: Application) -> laravel::Result<()> {
+    let (user, _) = story().await?;
+    let mut chapter = create!(Chapter::factory() { title: "Not yours" }).await?;
+
+    app.get(format!(
+        "/writing/stories/{}/chapters/{}/edit",
+        chapter.story_id, chapter.id
+    ))
+    .acting_as(&user)
+    .await
+    .assert_forbidden();
+    app.put(format!("/writing/stories/{}/chapters/{}", chapter.story_id, chapter.id))
+        .acting_as(&user)
+        .form([("title", "Stolen")])
+        .await
+        .assert_forbidden();
+
+    chapter.refresh().await?;
+
+    assert_eq!(chapter.title, "Not yours");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_chapter_needs_a_title(app: Application) -> laravel::Result<()> {
     let (user, story) = story().await?;
 

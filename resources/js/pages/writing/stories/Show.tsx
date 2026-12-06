@@ -64,7 +64,12 @@ export default function Show({ story, chapters }: Props) {
                                 <span className="w-6 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
                                     {index + 1}
                                 </span>
-                                <span className="font-medium">{chapter.title}</span>
+                                <Link
+                                    href={`/writing/stories/${story.id}/chapters/${chapter.id}/edit`}
+                                    className="font-medium underline-offset-4 hover:underline"
+                                >
+                                    {chapter.title}
+                                </Link>
                             </li>
                         ))}
                     </ol>
