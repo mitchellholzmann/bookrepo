@@ -1,8 +1,8 @@
 use laravel::auth::policy;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{User, Writer};
+use crate::models::{AccessGrant, User, Writer};
 
 /// A level of support that a writer offers to readers.
 #[model]
@@ -18,6 +18,8 @@ pub struct Tier {
 
     #[belongs_to]
     pub writer: BelongsTo<Writer>,
+    #[has_many]
+    pub access_grants: HasMany<AccessGrant>,
 }
 
 pub struct TierPolicy;

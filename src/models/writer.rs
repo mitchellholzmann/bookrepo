@@ -1,9 +1,11 @@
-use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{
+    BelongsTo, Changes, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, model,
+};
 use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Post, Story, Tier, User};
+use crate::models::{AccessGrant, Post, Story, Tier, User};
 
 #[model(hooks)]
 pub struct Writer {
@@ -23,6 +25,8 @@ pub struct Writer {
     pub posts: HasMany<Post>,
     #[has_many]
     pub tiers: HasMany<Tier>,
+    #[has_many_through(Writer::tiers, Tier::access_grants)]
+    pub access_grants: HasManyThrough<AccessGrant>,
 }
 
 impl Writer {

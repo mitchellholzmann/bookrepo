@@ -70,11 +70,15 @@ pub fn routes(route: &mut Router) {
             route.delete("/writer-profile/avatar", writer_profile::avatar::destroy);
 
             route.prefix("/writing").group(|route| {
-                use crate::http::handlers::writing::{posts, stories, tiers};
+                use crate::http::handlers::writing::{posts, stories, supporters, tiers};
 
                 resource!(stories);
                 resource!(posts);
                 resource!(tiers);
+                route.get("/supporters", supporters::index);
+                route.get("/supporters/create", supporters::create);
+                route.post("/supporters", supporters::store);
+                route.delete("/supporters/{access_grant}", supporters::destroy);
                 resource!(stories::chapters).scope_bindings();
                 resource!(stories::chapter_order).single();
                 resource!(stories::cover).single();

@@ -1,10 +1,10 @@
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{BelongsToMany, Faker, HasOne, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, HasOne, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Story, Writer};
+use crate::models::{AccessGrant, Story, Writer};
 
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
@@ -24,6 +24,8 @@ pub struct User {
     pub writer: HasOne<Option<Writer>>,
     #[belongs_to_many(table = "follows")]
     pub followed_stories: BelongsToMany<Story>,
+    #[has_many]
+    pub access_grants: HasMany<AccessGrant>,
 }
 
 impl User {

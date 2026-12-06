@@ -49,7 +49,7 @@ export default function Edit({ tier }: Props) {
             <DeleteSection
                 action={`/writing/tiers/${tier.id}`}
                 heading="Delete this tier"
-                warning="A deleted tier cannot be brought back."
+                warning="A deleted tier cannot be brought back. Readers who have this tier lose it."
                 label="Delete tier"
             />
         </AppLayout>

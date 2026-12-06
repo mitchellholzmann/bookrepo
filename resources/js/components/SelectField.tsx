@@ -3,7 +3,8 @@ import type { SelectHTMLAttributes } from 'react';
 interface Props extends SelectHTMLAttributes<HTMLSelectElement> {
     label: string;
     name: string;
-    options: Record<string, string>;
+    /** Pairs of a value and its text keep their order, also when the values are numbers. */
+    options: Record<string, string> | [string, string][];
     error?: string;
 }
 
@@ -23,7 +24,7 @@ export default function SelectField({ label, name, options, error, ...select }: 
                 className="self-start rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-zinc-900 aria-invalid:border-red-600"
                 {...select}
             >
-                {Object.entries(options).map(([value, text]) => (
+                {(Array.isArray(options) ? options : Object.entries(options)).map(([value, text]) => (
                     <option key={value} value={value}>
                         {text}
                     </option>

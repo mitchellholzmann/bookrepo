@@ -1,3 +1,4 @@
+mod access_grant;
 mod chapter;
 mod post;
 mod publish_state;
@@ -8,6 +9,7 @@ mod tier;
 mod user;
 mod writer;
 
+pub use access_grant::{AccessGrant, AccessGrantFactory};
 pub use chapter::{Chapter, ChapterFactory, ChapterLine};
 pub use post::{Post, PostFactory, PostLine, PostPolicy};
 pub use publish_state::PublishState;
