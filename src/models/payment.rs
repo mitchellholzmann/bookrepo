@@ -3,8 +3,9 @@ use laravel::db::{self, Builder, col};
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serialize;
+use spatie_permission::HasRoles;
 
-use crate::models::{Donation, Membership, Purchase, User, Writer};
+use crate::models::{Donation, Membership, Purchase, Role, User, Writer};
 use crate::support::stripe::{self, Invoice};
 
 /// Money that someone paid and that Stripe collected: for a month of a membership, as a donation,
@@ -101,6 +102,34 @@ impl Payment {
         };
 
         Self::query().filter(Self::stripe_invoice_id.eq(invoice)).first().await
+    }
+
+    /// Stripe's id of this payment. A month of a membership is known here by its invoice,
+    /// so Stripe is asked which payment paid that.
+    pub async fn stripe_payment(&self) -> laravel::Result<Option<String>> {
+        if self.stripe_payment_intent_id.is_some() {
+            return Ok(self.stripe_payment_intent_id.clone());
+        }
+
+        match &self.stripe_invoice_id {
+            Some(invoice) => stripe::payment_of_invoice(invoice).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The membership that ends when this payment goes back: one that still runs and has no
+    /// newer payment. A payment for an earlier month was for time that is over.
+    pub async fn membership_it_keeps_running(&self) -> laravel::Result<Option<Membership>> {
+        let Some(membership) = self.membership().first().await? else {
+            return Ok(None);
+        };
+        let pays_this_month = membership.runs()
+            && membership
+                .newest_payment()
+                .await?
+                .is_some_and(|newest| newest.id == self.id);
+
+        Ok(pays_this_month.then_some(membership))
     }
 
     /// How much of this payment went back.
@@ -294,6 +323,15 @@ pub struct PaymentPolicy;
 impl PaymentPolicy {
     pub async fn view(user: &User, payment: &Payment) -> laravel::Result<bool> {
         Ok(payment.user_id == Some(user.id))
+    }
+
+    /// An admin gives any payment back, and a writer the ones that were for them.
+    pub async fn refund(user: &User, payment: &Payment) -> laravel::Result<bool> {
+        if user.has_role(Role::Admin).await? {
+            return Ok(true);
+        }
+
+        user.writer().filter(Writer::id.eq(payment.writer_id)).exists().await
     }
 }
 

@@ -25,9 +25,7 @@ pub struct Refund {
 }
 
 impl Refund {
-    /// Writes down a refund that Stripe reports, and takes back what the payment was for once all of
-    /// it went back. Gives the refund back the first time only, and nothing for a refund that did not
-    /// go through or for a payment this site does not know.
+    /// Writes down a refund that Stripe reports. Gives nothing for a payment this site does not know.
     pub async fn record(refund: &stripe::Refund) -> laravel::Result<Option<Self>> {
         if !refund.goes_through() {
             return Ok(None);
@@ -38,6 +36,16 @@ impl Refund {
         let Some(payment) = Payment::known_at_stripe_as(payment_intent).await? else {
             return Ok(None);
         };
+
+        Self::record_for(&payment, refund).await
+    }
+
+    /// Writes down a refund of a payment, and takes back what the payment was for once all of it
+    /// went back. Gives the refund back the first time only, and nothing for one that did not go through.
+    pub async fn record_for(payment: &Payment, refund: &stripe::Refund) -> laravel::Result<Option<Self>> {
+        if !refund.goes_through() {
+            return Ok(None);
+        }
 
         // Together or not at all, so that a refund that could not be finished is done again next time.
         db::transaction(async |_| {
@@ -59,7 +67,7 @@ impl Refund {
             };
 
             if payment.refunded().await? >= payment.amount {
-                Self::take_back_what_was_paid_for(&payment).await?;
+                Self::take_back_what_was_paid_for(payment).await?;
             }
 
             RefundGiven { refund_id: recorded.id }.dispatch().await?;
@@ -74,15 +82,8 @@ impl Refund {
             purchase.take_back().await?;
         }
 
-        // A reader does not keep a month they got back. A payment for an earlier month
-        // was for time that is over, so its refund changes nothing.
-        if let Some(membership) = payment.membership().first().await?
-            && membership.runs()
-            && membership
-                .newest_payment()
-                .await?
-                .is_some_and(|newest| newest.id == payment.id)
-        {
+        // A reader does not keep a month they got back.
+        if let Some(membership) = payment.membership_it_keeps_running().await? {
             Membership::sync(&stripe::end_subscription(&membership.stripe_subscription_id).await?).await?;
         }
 

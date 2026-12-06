@@ -105,6 +105,8 @@ pub fn routes(route: &mut Router) {
         route.get("/payment-method", payment_method::show);
         route.get("/payments", payments::index);
         route.get("/payments/{payment}/receipt", payments::receipt::show);
+        route.get("/payments/{payment}/refund/create", payments::refund::create);
+        route.post("/payments/{payment}/refund", payments::refund::store);
 
         route.middleware(only(Role::Admin)).prefix("/admin").group(|route| {
             route.get("/payments", admin::payments::index);

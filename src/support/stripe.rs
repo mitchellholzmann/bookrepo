@@ -709,6 +709,13 @@ impl Refund {
 #[derive(Deserialize)]
 struct InvoicePayment {
     invoice: String,
+    #[serde(default)]
+    payment: PaidWith,
+}
+
+#[derive(Default, Deserialize)]
+struct PaidWith {
+    payment_intent: Option<String>,
 }
 
 /// The id of the invoice that a payment paid, when it paid one.
@@ -725,4 +732,50 @@ pub async fn invoice_paid_with(payment_intent: &str) -> laravel::Result<Option<S
         .json()?;
 
     Ok(list.data.into_iter().next().map(|payment| payment.invoice))
+}
+
+/// Stripe's id of the payment that paid an invoice, when one did.
+pub async fn payment_of_invoice(invoice: &str) -> laravel::Result<Option<String>> {
+    let list: List<InvoicePayment> = api()?
+        .get("/invoice_payments")
+        .query([("invoice", invoice), ("status", "paid")])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(list
+        .data
+        .into_iter()
+        .next()
+        .and_then(|payment| payment.payment.payment_intent))
+}
+
+/// Gives back what is left of a payment, and writes on the refund who on the site gave it.
+/// Gives nothing when Stripe refuses, as it does for a payment that went back before.
+pub async fn refund(payment_intent: &str, by: &User) -> laravel::Result<Option<Refund>> {
+    let response = api()?
+        .post("/refunds")
+        .form([
+            ("payment_intent", payment_intent.to_string()),
+            ("metadata[user_id]", by.id.to_string()),
+        ])
+        .await?;
+
+    if response.status() == 400 {
+        return Ok(None);
+    }
+
+    Ok(Some(response.ensure_successful()?.json()?))
+}
+
+/// Every refund Stripe has of a payment.
+pub async fn refunds_of(payment_intent: &str) -> laravel::Result<Vec<Refund>> {
+    let list: List<Refund> = api()?
+        .get("/refunds")
+        .query([("payment_intent", payment_intent), ("limit", "100")])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(list.data)
 }

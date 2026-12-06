@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import { formatDate } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 
-interface ReceivedPayment {
+export interface ReceivedPayment {
     id: number;
     amount: number;
     currency: string;
@@ -33,7 +33,7 @@ export interface ReceivedPaymentsPage {
     next_page_url: string | null;
 }
 
-function payer(payment: ReceivedPayment) {
+export function payer(payment: ReceivedPayment) {
     if (payment.donation_id !== null) {
         return payment.giver ?? 'someone who left no name';
     }
@@ -41,7 +41,7 @@ function payer(payment: ReceivedPayment) {
     return payment.reader ?? 'a reader';
 }
 
-function paidFor(payment: ReceivedPayment) {
+export function paidFor(payment: ReceivedPayment) {
     if (payment.donation_id !== null) {
         return 'Donation';
     }
@@ -81,15 +81,29 @@ export default function ReceivedPayments({ payments, withWriter = false, empty }
             {payments.data.length > 0 ? (
                 <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
                     {payments.data.map((payment) => (
-                        <li key={payment.id} className="flex flex-col gap-1 px-4 py-3">
-                            <span className="font-medium">
-                                {formatMoney(payment.amount, payment.currency)} from {payer(payment)}
-                            </span>
-                            <span className="text-sm text-zinc-600">
-                                {paidFor(payment)}
-                                {withWriter && ` for ${payment.writer}`}, paid on {formatDate(payment.paid_at)}
-                            </span>
-                            {refund(payment) && <span className="text-sm text-zinc-600">{refund(payment)}</span>}
+                        <li key={payment.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                            <div className="flex flex-col gap-1">
+                                <span className="font-medium">
+                                    {formatMoney(payment.amount, payment.currency)} from {payer(payment)}
+                                </span>
+                                <span className="text-sm text-zinc-600">
+                                    {paidFor(payment)}
+                                    {withWriter && ` for ${payment.writer}`}, paid on {formatDate(payment.paid_at)}
+                                </span>
+                                {refund(payment) && <span className="text-sm text-zinc-600">{refund(payment)}</span>}
+                            </div>
+                            {(payment.refunded ?? 0) < payment.amount && (
+                                <Link
+                                    href={`/payments/${payment.id}/refund/create`}
+                                    className="shrink-0 text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
+                                >
+                                    Refund
+                                    <span className="sr-only">
+                                        : {formatMoney(payment.amount, payment.currency)} from {payer(payment)}, paid on{' '}
+                                        {formatDate(payment.paid_at)}
+                                    </span>
+                                </Link>
+                            )}
                         </li>
                     ))}
                 </ul>
