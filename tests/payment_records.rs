@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordPayment;
-use app::models::{Membership, Payment, Tier, User};
+use app::mail::PaymentReceipt;
+use app::models::{Membership, Payment, Tier, User, Writer};
 use app::support::stripe::Invoice;
 use laravel::http::client;
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -18,10 +20,11 @@ fn taking_payments() -> Application {
         .create()
 }
 
-/// A reader who pays for a tier. Stripe knows the membership as `sub_test`.
+/// A reader who pays for the tier Patron of Ada Quill. Stripe knows the membership as `sub_test`.
 async fn member() -> laravel::Result<(User, Tier, Membership)> {
     let reader = User::factory().create().await?;
-    let tier = Tier::factory().create().await?;
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let tier = create!(Tier::factory() { writer: &writer, name: "Patron" }).await?;
     let membership = create!(Membership::factory() {
         user: &reader,
         tier: &tier,
@@ -87,13 +90,43 @@ async fn a_paid_invoice_of_a_membership_is_kept_as_a_payment(app: Application) -
 }
 
 #[laravel::test]
+async fn the_reader_gets_a_receipt_by_email(app: Application) -> laravel::Result<()> {
+    let (reader, _, _) = member().await?;
+    let mail = mail::fake();
+
+    report(&app, invoice()).await;
+
+    let payment = Payment::query().first_or_fail().await?;
+    let receipt = format!("/payments/{}/receipt", payment.id);
+
+    mail.assert_queued_times::<PaymentReceipt>(1);
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your receipt for EUR 5.00 to Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Paid on 6 December 2026")
+                    && html.contains("Membership of Ada Quill, tier Patron")
+                    && html.contains("Invoice TEST-0001")
+                    && html.contains(&receipt)
+            })
+            && queued
+                .text()
+                .is_some_and(|text| text.contains("EUR 5.00") && text.contains("/payments"))
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_invoice_that_stripe_reports_twice_is_kept_once(app: Application) -> laravel::Result<()> {
     member().await?;
+    let mail = mail::fake();
 
     report(&app, invoice()).await;
     report(&app, invoice()).await;
 
     app.assert_database_count("payments", 1).await;
+    mail.assert_queued_times::<PaymentReceipt>(1);
 
     Ok(())
 }
@@ -141,6 +174,7 @@ async fn an_invoice_without_money_or_without_a_membership_of_this_site_is_left_a
     app: Application,
 ) -> laravel::Result<()> {
     member().await?;
+    let mail = mail::fake();
     let _http = client::fake()
         .with(
             "api.stripe.com/v1/subscriptions/sub_of_something_else",
@@ -172,6 +206,7 @@ async fn an_invoice_without_money_or_without_a_membership_of_this_site_is_left_a
     }
 
     app.assert_database_empty("payments").await;
+    mail.assert_nothing_sent();
 
     Ok(())
 }

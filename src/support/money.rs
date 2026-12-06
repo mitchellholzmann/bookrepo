@@ -12,3 +12,8 @@ pub fn cents(amount: &str) -> Option<u32> {
 
     whole.parse::<u32>().ok()?.checked_mul(100)?.checked_add(cents)
 }
+
+/// An amount in cents as it is written in an email, such as "EUR 7.50".
+pub fn display(cents: u32, currency: &str) -> String {
+    format!("{} {}.{:02}", currency.to_uppercase(), cents / 100, cents % 100)
+}

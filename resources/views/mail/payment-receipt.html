@@ -1,0 +1,23 @@
+{#- The email that tells a reader that a payment for a membership came through. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Thank you for your support</h1>
+    <p>Your payment for your membership of {{ writer }} came through.</p>
+
+    {% call mail.panel() %}
+        <strong>{{ amount }}</strong><br>
+        Paid on {{ paid_at|date("%-d %B %Y") }}<br>
+        Membership of {{ writer }}, tier {{ tier }}
+        {%- if number %}<br>
+        Invoice {{ number }}
+        {%- endif %}
+    {% endcall %}
+
+    {{ mail.button("See the receipt", receipt_url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}The button opens the receipt on a page of Stripe, the company that handles the payments for {{ app_name }}. You may have to log in to {{ app_name }} first. Everything you paid is on <a href="{{ payments_url }}">the page with your payments</a>.{% endcall %}
+{% endblock %}

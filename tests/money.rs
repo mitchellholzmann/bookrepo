@@ -20,3 +20,10 @@ fn text_that_is_not_an_amount_is_refused() {
         assert_eq!(money::cents(text), None, "{text}");
     }
 }
+
+#[test]
+fn an_amount_is_written_with_its_currency() {
+    assert_eq!(money::display(500, "eur"), "EUR 5.00");
+    assert_eq!(money::display(1205, "usd"), "USD 12.05");
+    assert_eq!(money::display(99, "gbp"), "GBP 0.99");
+}
