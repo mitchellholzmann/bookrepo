@@ -1,7 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
-import { useState } from 'react';
 
 import Cover from '../../../components/Cover';
+import DeleteSection from '../../../components/DeleteSection';
 import Field from '../../../components/Field';
 import SelectField from '../../../components/SelectField';
 import SubmitButton from '../../../components/SubmitButton';
@@ -20,8 +20,6 @@ interface Props {
 }
 
 export default function Edit({ story }: Props) {
-    const [deleting, setDeleting] = useState(false);
-
     return (
         <AppLayout>
             <p className="text-sm">
@@ -115,42 +113,12 @@ export default function Edit({ story }: Props) {
                     )}
                 </div>
             </section>
-            <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
-                <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
-                    Delete this story
-                </h2>
-                <p className="text-sm text-zinc-600">A deleted story cannot be brought back.</p>
-                {deleting ? (
-                    <Form action={`/writing/stories/${story.id}`} method="delete" className="flex items-center gap-4">
-                        {({ processing }) => (
-                            <>
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="cursor-pointer rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-60"
-                                >
-                                    Yes, delete it
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDeleting(false)}
-                                    className="cursor-pointer text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
-                                >
-                                    Keep it
-                                </button>
-                            </>
-                        )}
-                    </Form>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={() => setDeleting(true)}
-                        className="cursor-pointer self-start rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700 outline-offset-2 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700"
-                    >
-                        Delete story
-                    </button>
-                )}
-            </section>
+            <DeleteSection
+                action={`/writing/stories/${story.id}`}
+                heading="Delete this story"
+                warning="A deleted story cannot be brought back."
+                label="Delete story"
+            />
         </AppLayout>
     );
 }
