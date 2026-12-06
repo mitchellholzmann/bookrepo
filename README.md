@@ -26,6 +26,7 @@ What works today:
 - An email to the followers of a story when new chapters open to them, with a link to stop following
 - Tiers that a writer sets up, with a monthly price, and a page to give a reader a tier by hand
 - Memberships: a reader pays for a tier every month through Stripe, in a payment form inside the site
+- A closed chapter or post links to the tier that opens it, with what a month costs
 - A page where a reader sees their memberships, stops one, or lets a stopped one go on
 - Changing a membership to another tier: a higher one counts at once, a lower one when the paid month is over
 - Changing the card or other payment method that the memberships of a reader are paid with
