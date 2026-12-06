@@ -136,7 +136,7 @@ Everyone else creates their own account on the site's sign-up page.
 
 ## 6. Run
 
-Bookrepo needs two programs running at all times.
+Bookrepo needs three programs running at all times.
 
 The website:
 
@@ -154,7 +154,15 @@ The worker, which sends emails and does other work in the background:
 
 Without the worker no email goes out.
 
-Run both under a process manager such as systemd, so they start with the machine and restart when they stop. Start them from the Bookrepo directory, because the website reads `public/`, `resources/` and `storage/` from there.
+The scheduler, which looks every minute for work that is due, such as telling the followers of a story that a new chapter is out:
+
+```shell
+./target/release/bookrepo schedule:work
+```
+
+Without the scheduler followers get no email about new chapters.
+
+Run all three under a process manager such as systemd, so they start with the machine and restart when they stop. Start them from the Bookrepo directory, because the website reads `public/`, `resources/` and `storage/` from there.
 
 Your site answers at `/up` once it has started, which is useful for monitoring.
 
@@ -172,6 +180,6 @@ npm run build
 ./target/release/bookrepo migrate --force
 ```
 
-Then restart the website and the worker. Migrations only move forward, so a new version starts on the database of an older one.
+Then restart the website, the worker and the scheduler. Migrations only move forward, so a new version starts on the database of an older one.
 
 Make a backup of your database and of `storage/app/public` before upgrading.

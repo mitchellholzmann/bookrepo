@@ -23,12 +23,13 @@ What works today:
 - Public pages for a story and for each chapter that is out, with links to the previous and the next chapter
 - A public blog with a page for each post that is out
 - Following a story, with a page that lists the stories a reader follows
+- An email to the followers of a story when new chapters are out, with a link to stop following
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
-- An email to the followers of a story when a new chapter is out, and reading preferences
+- Reading preferences and feeds
 - Early access, so supporters can read new chapters before everyone else
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
@@ -72,7 +73,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the website, the queue worker and the asset server together, and restarts them when the code changes. The site is at `http://localhost:8000`.
+`npm run dev` starts the website, the queue worker, the scheduler and the asset server together, and restarts them when the code changes. The site is at `http://localhost:8000`.
 
 `db:seed` creates one account that is both admin and writer, so there is something to look at. Its email address is in `database/seeders/mod.rs` and its password in the user factory in `src/models/user.rs`.
 
