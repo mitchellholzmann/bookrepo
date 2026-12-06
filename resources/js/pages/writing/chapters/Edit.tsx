@@ -26,9 +26,11 @@ interface Props {
     tiers: { id: number; name: string }[];
     /** A reader paid for this chapter by itself. */
     bought: boolean;
+    /** A book of the story begins or ends with this chapter. */
+    marks_a_book: boolean;
 }
 
-export default function Edit({ story, chapter, tiers, bought }: Props) {
+export default function Edit({ story, chapter, tiers, bought, marks_a_book }: Props) {
     return (
         <AppLayout>
             <p className="text-sm">
@@ -67,13 +69,15 @@ export default function Edit({ story, chapter, tiers, bought }: Props) {
                     </>
                 )}
             </Form>
-            {bought ? (
+            {bought || marks_a_book ? (
                 <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
                     <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
                         Delete this chapter
                     </h2>
                     <p className="text-sm text-zinc-600">
-                        This chapter cannot be deleted, because readers have bought it.
+                        {bought
+                            ? 'This chapter cannot be deleted, because readers have bought it.'
+                            : 'This chapter cannot be deleted, because a book begins or ends with it. Pick another chapter in the book first.'}
                     </p>
                 </section>
             ) : (

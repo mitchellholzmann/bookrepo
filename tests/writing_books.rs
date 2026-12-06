@@ -344,6 +344,47 @@ async fn a_writer_deletes_a_book(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn a_chapter_that_a_book_begins_or_ends_with_cannot_be_deleted(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let chapters = chapters(&story, &["Arrival", "The lamp", "The storm"]).await?;
+    create!(Book::factory() {
+        story: &story,
+        first_chapter_id: Some(chapters[0].id),
+        last_chapter_id: Some(chapters[2].id),
+    })
+    .await?;
+    let address = |chapter: &Chapter| format!("/writing/stories/{}/chapters/{}", story.id, chapter.id);
+
+    for chapter in [&chapters[0], &chapters[2]] {
+        app.get(format!("{}/edit", address(chapter)))
+            .acting_as(&user)
+            .await
+            .assert_inertia()
+            .equals("marks_a_book", true);
+        app.delete(address(chapter))
+            .acting_as(&user)
+            .await
+            .assert_invalid(&["chapter"]);
+
+        app.assert_model_exists(chapter).await;
+    }
+
+    app.get(format!("{}/edit", address(&chapters[1])))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("marks_a_book", false);
+    app.delete(address(&chapters[1]))
+        .acting_as(&user)
+        .await
+        .assert_session_has("status", "The chapter is deleted.");
+
+    app.assert_model_missing(&chapters[1]).await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn deleting_a_story_removes_its_books(app: Application) -> laravel::Result<()> {
     let (user, story) = story().await?;
     let chapters = chapters(&story, &["Arrival", "The lamp"]).await?;

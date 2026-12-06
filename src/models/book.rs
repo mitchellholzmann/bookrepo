@@ -60,6 +60,16 @@ impl Book {
     }
 }
 
+impl Chapter {
+    /// Whether a book begins or ends with this chapter.
+    pub async fn marks_a_book(&self) -> laravel::Result<bool> {
+        Book::query()
+            .filter(Book::first_chapter_id.eq(self.id) | Book::last_chapter_id.eq(self.id))
+            .exists()
+            .await
+    }
+}
+
 impl Hooks for Book {
     async fn deleting(&self) -> laravel::Result<()> {
         let library = laravel::resolve::<MediaLibrary>().await?;

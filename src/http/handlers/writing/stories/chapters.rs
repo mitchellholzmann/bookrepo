@@ -93,6 +93,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, chapte
             }),
             tiers => tiers::options(story.writer_id).await?,
             bought => chapter.is_bought().await?,
+            marks_a_book => chapter.marks_a_book().await?,
         },
     ))
 }
@@ -123,6 +124,10 @@ pub async fn destroy(
     // Readers who paid to read it for good would lose it.
     if chapter.is_bought().await? {
         invalid!(chapter => "This chapter cannot be deleted, because readers have bought it.");
+    }
+    // The book would begin or end somewhere else, and cover chapters it was not made for.
+    if chapter.marks_a_book().await? {
+        invalid!(chapter => "This chapter cannot be deleted, because a book begins or ends with it.");
     }
 
     chapter.delete().await?;
