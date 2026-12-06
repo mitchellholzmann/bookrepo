@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::User;
+use crate::models::{Story, User};
 
 #[model(hooks)]
 pub struct Writer {
@@ -17,6 +17,8 @@ pub struct Writer {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+    #[has_many]
+    pub stories: HasMany<Story>,
 }
 
 impl Writer {
