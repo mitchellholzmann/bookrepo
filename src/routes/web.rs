@@ -6,8 +6,8 @@ use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistra
 
 use crate::http::handlers::{
     about, admin, email_verification, following, home, memberships, new_passwords, password_reset_links,
-    payment_method, payments, posts, receipts, registrations, sessions, stories, support, tiers, writer_profile,
-    writers,
+    payment_method, payments, points, posts, receipts, registrations, sessions, stories, support, tiers,
+    writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -115,6 +115,7 @@ pub fn routes(route: &mut Router) {
         route.get("/payment-method/edit", payment_method::edit);
         route.get("/payment-method", payment_method::show);
         route.get("/payments", payments::index);
+        route.get("/points", points::index);
         route.get("/payments/{payment}/receipt", payments::receipt::show);
         route.get("/payments/{payment}/refund/create", payments::refund::create);
         route.post("/payments/{payment}/refund", payments::refund::store);

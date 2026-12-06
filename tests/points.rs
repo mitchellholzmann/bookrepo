@@ -305,3 +305,93 @@ async fn points_run_out_three_months_after_they_came(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_reader_sees_their_points_and_how_they_came_and_went(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let now = laravel::now();
+
+    // Ran out with two points left, a hundred days ago.
+    create!(PointEntry::factory() {
+        user: &reader,
+        writer: &writer,
+        remaining: 2_u32,
+        expires_at: Some(now.minus(10.days()).timestamp()),
+        created_at: now.minus(100.days()).timestamp(),
+    })
+    .await?;
+    // Came in fifty days ago, and three of them are left.
+    create!(PointEntry::factory() {
+        user: &reader,
+        writer: &writer,
+        remaining: 3_u32,
+        expires_at: Some(now.plus(40.days()).timestamp()),
+        created_at: now.minus(50.days()).timestamp(),
+    })
+    .await?;
+    // Came in twenty days ago and went back with a refund five days ago.
+    create!(PointEntry::factory() {
+        user: &reader,
+        writer: &writer,
+        remaining: 0_u32,
+        expires_at: Some(now.plus(70.days()).timestamp()),
+        created_at: now.minus(20.days()).timestamp(),
+    })
+    .await?;
+    create!(PointEntry::factory() {
+        user: &reader,
+        writer: &writer,
+        kind: PointChange::TakenBack,
+        amount: -5,
+        remaining: 0_u32,
+        expires_at: None,
+        created_at: now.minus(5.days()).timestamp(),
+    })
+    .await?;
+    create!(PointEntry::factory() { user: &reader, writer: &writer }).await?;
+    create!(PointEntry::factory() { writer: &writer }).await?;
+
+    app.get("/points")
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("points/Index")
+        .has_count("writers", 1)
+        .equals("writers.0.pen_name", "Ada Quill")
+        .equals("writers.0.slug", "ada-quill")
+        .equals("writers.0.balance", 8)
+        .equals("writers.0.expiring.points", 3)
+        .has_count("writers.0.lines", 6)
+        .equals("writers.0.lines.0.kind", "earned")
+        .equals("writers.0.lines.0.amount", 5)
+        .has("writers.0.lines.0.use_before")
+        .equals("writers.0.lines.1.kind", "taken_back")
+        .equals("writers.0.lines.1.amount", -5)
+        .equals("writers.0.lines.2.kind", "expired")
+        .equals("writers.0.lines.2.amount", -2)
+        .equals("writers.0.lines.3.kind", "earned")
+        .equals("writers.0.lines.3.use_before", json!(null))
+        .equals("writers.0.lines.4.kind", "earned")
+        .has("writers.0.lines.4.use_before")
+        .equals("writers.0.lines.5.kind", "earned")
+        .equals("writers.0.lines.5.use_before", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_points_page_is_for_readers_who_are_logged_in(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+
+    app.get("/points").await.assert_redirect_to("/login");
+    app.get("/points")
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("writers", 0);
+
+    Ok(())
+}

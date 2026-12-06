@@ -128,6 +128,9 @@ export default function Index({ memberships }: { memberships: Membership[] }) {
                     <Link href="/payments" className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
                         Your payments and receipts
                     </Link>
+                    <Link href="/points" className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
+                        Your points
+                    </Link>
                 </p>
             )}
         </AppLayout>
