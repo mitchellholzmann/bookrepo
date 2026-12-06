@@ -20,6 +20,9 @@ pub struct Book {
     /// Readers can only buy a book that is on sale.
     #[default]
     pub on_sale: bool,
+    /// The language of the text as a code, such as `en` or `nl`.
+    #[default]
+    pub language: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

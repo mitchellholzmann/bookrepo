@@ -15,6 +15,7 @@ interface Props {
         first_chapter_id: number | null;
         last_chapter_id: number | null;
         on_sale: boolean;
+        language: string;
         cover_url: string | null;
     };
     chapters: BookChapter[];

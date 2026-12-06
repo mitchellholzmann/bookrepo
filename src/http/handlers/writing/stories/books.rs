@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::config::payments::Payments;
 use crate::models::{Book, Chapter, Story, StoryPolicy, User};
-use crate::support::money;
+use crate::support::{epub, money};
 
 pub mod cover;
 
@@ -25,6 +25,8 @@ pub struct WriteBook {
     last_chapter: Option<u64>,
     #[serde(default)]
     on_sale: bool,
+    #[validate(required, max_length(35))]
+    language: String,
 }
 
 impl WriteBook {
@@ -34,6 +36,14 @@ impl WriteBook {
         };
 
         Ok(price)
+    }
+
+    fn language(&self) -> laravel::Result<&str> {
+        if !epub::is_language(&self.language) {
+            invalid!(language => "Give the code of a language, such as en, nl or pt-BR.");
+        }
+
+        Ok(&self.language)
     }
 
     /// A book begins and ends at chapters of its story, and does not end before it begins.
@@ -125,6 +135,7 @@ pub async fn create(
 
 pub async fn store(story: Story, Valid(form): Valid<WriteBook>) -> laravel::Result<Redirect> {
     let price = form.price()?;
+    form.language()?;
     form.check_chapters(&story).await?;
 
     let book = create!(story.books() {
@@ -133,6 +144,7 @@ pub async fn store(story: Story, Valid(form): Valid<WriteBook>) -> laravel::Resu
         first_chapter_id: form.first_chapter,
         last_chapter_id: form.last_chapter,
         on_sale: form.on_sale,
+        language: form.language,
     })
     .await?;
 
@@ -160,6 +172,7 @@ pub async fn edit(
                 "first_chapter_id": book.first_chapter_id,
                 "last_chapter_id": book.last_chapter_id,
                 "on_sale": book.on_sale,
+                "language": book.language,
                 "cover_url": book.cover_url().await?,
             }),
             chapters => chapters_of(&story).await?,
@@ -170,6 +183,7 @@ pub async fn edit(
 
 pub async fn update(story: Story, mut book: Book, Valid(form): Valid<WriteBook>) -> laravel::Result<Redirect> {
     let price = form.price()?;
+    form.language()?;
     form.check_chapters(&story).await?;
 
     update!(book {
@@ -178,6 +192,7 @@ pub async fn update(story: Story, mut book: Book, Valid(form): Valid<WriteBook>)
         first_chapter_id: form.first_chapter,
         last_chapter_id: form.last_chapter,
         on_sale: form.on_sale,
+        language: form.language,
     })
     .await?;
 

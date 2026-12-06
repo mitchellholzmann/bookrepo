@@ -16,11 +16,12 @@ interface Props {
         first_chapter_id: number | null;
         last_chapter_id: number | null;
         on_sale: boolean;
+        language: string;
     };
     /** The chapters of the story, in reading order. */
     chapters: BookChapter[];
     currency: string;
-    errors: { title?: string; price?: string; first_chapter?: string; last_chapter?: string };
+    errors: { title?: string; price?: string; first_chapter?: string; last_chapter?: string; language?: string };
 }
 
 export default function BookFields({ book, chapters, currency, errors }: Props) {
@@ -68,6 +69,15 @@ export default function BookFields({ book, chapters, currency, errors }: Props) 
                 The book holds these chapters and every chapter between them, as far as they are out. A book that ends
                 with the last chapter of the story also gets the chapters you add later.
             </p>
+            <Field
+                label="Language"
+                name="language"
+                defaultValue={book?.language ?? 'en'}
+                maxLength={35}
+                required
+                hint="The code of the language the book is written in, such as en, nl, de or pt-BR. An e-reader picks its dictionary by it."
+                error={errors.language}
+            />
             <label className="flex items-center gap-2 text-sm">
                 <input
                     type="checkbox"

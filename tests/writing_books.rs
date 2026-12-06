@@ -136,7 +136,7 @@ async fn a_writer_adds_a_book_of_the_whole_story(app: Application) -> laravel::R
     let response = app
         .post(&books)
         .acting_as(&user)
-        .form([("title", "The Lighthouse"), ("price", "7,50")])
+        .form([("title", "The Lighthouse"), ("price", "7,50"), ("language", "en")])
         .await;
     let book = Book::query().first_or_fail().await?;
 
@@ -170,6 +170,7 @@ async fn a_writer_adds_a_book_of_a_part_of_the_story(app: Application) -> larave
         .form([
             ("title", "The Lighthouse, part two".to_string()),
             ("price", "4".to_string()),
+            ("language", "nl".to_string()),
             ("first_chapter", chapters[1].id.to_string()),
             ("last_chapter", chapters[2].id.to_string()),
             ("on_sale", "true".to_string()),
@@ -185,6 +186,7 @@ async fn a_writer_adds_a_book_of_a_part_of_the_story(app: Application) -> larave
             "first_chapter_id": chapters[1].id,
             "last_chapter_id": chapters[2].id,
             "on_sale": true,
+            "language": "nl",
         }),
     )
     .await;
@@ -202,6 +204,7 @@ async fn a_book_can_be_a_single_chapter(app: Application) -> laravel::Result<()>
         .form([
             ("title", "The lamp".to_string()),
             ("price", "2".to_string()),
+            ("language", "en".to_string()),
             ("first_chapter", chapters[1].id.to_string()),
             ("last_chapter", chapters[1].id.to_string()),
         ])
@@ -232,6 +235,7 @@ async fn a_book_begins_and_ends_with_chapters_of_its_story_in_reading_order(app:
             .form([
                 ("title", "The Lighthouse".to_string()),
                 ("price", "5".to_string()),
+                ("language", "en".to_string()),
                 ("first_chapter", first.to_string()),
                 ("last_chapter", last.to_string()),
             ])
@@ -252,18 +256,46 @@ async fn a_book_needs_a_title_and_a_price_the_site_takes(app: Application) -> la
     for price in ["", "free", "0.99", "10000", "-5"] {
         app.post(&books)
             .acting_as(&user)
-            .form([("title", "The Lighthouse"), ("price", price)])
+            .form([("title", "The Lighthouse"), ("price", price), ("language", "en")])
             .await
             .assert_invalid(&["price"]);
     }
 
     app.post(&books)
         .acting_as(&user)
-        .form([("title", ""), ("price", "5")])
+        .form([("title", ""), ("price", "5"), ("language", "en")])
         .await
         .assert_invalid(&["title"]);
 
     app.assert_database_empty("books").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_book_is_written_in_a_language_that_e_readers_know(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let books = format!("/writing/stories/{}/books", story.id);
+
+    for language in ["", "Dutch", "n", "nl_NL", "nl-", "e n"] {
+        app.post(&books)
+            .acting_as(&user)
+            .form([("title", "De vuurtoren"), ("price", "5"), ("language", language)])
+            .await
+            .assert_invalid(&["language"]);
+    }
+
+    app.assert_database_empty("books").await;
+
+    for language in ["nl", "fil", "pt-BR", "zh-Hant-TW"] {
+        app.post(&books)
+            .acting_as(&user)
+            .form([("title", "De vuurtoren"), ("price", "5"), ("language", language)])
+            .await
+            .assert_redirect();
+
+        app.assert_database_has("books", json!({ "language": language })).await;
+    }
 
     Ok(())
 }
@@ -293,6 +325,7 @@ async fn a_writer_changes_a_book(app: Application) -> laravel::Result<()> {
         .equals("book.first_chapter_id", chapters[0].id)
         .equals("book.last_chapter_id", json!(null))
         .equals("book.on_sale", true)
+        .equals("book.language", "en")
         .equals("book.cover_url", json!(null))
         .equals("currency", "usd")
         .has_count("chapters", 2);
@@ -302,6 +335,7 @@ async fn a_writer_changes_a_book(app: Application) -> laravel::Result<()> {
         .form([
             ("title", "The Lighthouse, part one".to_string()),
             ("price", "6.25".to_string()),
+            ("language", "en".to_string()),
             ("first_chapter", String::new()),
             ("last_chapter", chapters[0].id.to_string()),
         ])
@@ -420,7 +454,7 @@ async fn a_book_is_only_found_under_its_own_story(app: Application) -> laravel::
         .assert_not_found();
     app.put(&address)
         .acting_as(&user)
-        .form([("title", "Mine now"), ("price", "5")])
+        .form([("title", "Mine now"), ("price", "5"), ("language", "en")])
         .await
         .assert_not_found();
     app.delete(&address).acting_as(&user).await.assert_not_found();
@@ -443,7 +477,7 @@ async fn a_writer_cannot_touch_the_books_of_another_writer(app: Application) -> 
         .assert_forbidden();
     app.post(&books)
         .acting_as(&user)
-        .form([("title", "Mine"), ("price", "5")])
+        .form([("title", "Mine"), ("price", "5"), ("language", "en")])
         .await
         .assert_forbidden();
     app.get(format!("{books}/{}/edit", book.id))
@@ -452,7 +486,7 @@ async fn a_writer_cannot_touch_the_books_of_another_writer(app: Application) -> 
         .assert_forbidden();
     app.put(format!("{books}/{}", book.id))
         .acting_as(&user)
-        .form([("title", "Mine"), ("price", "5")])
+        .form([("title", "Mine"), ("price", "5"), ("language", "en")])
         .await
         .assert_forbidden();
     app.delete(format!("{books}/{}", book.id))
@@ -476,7 +510,7 @@ async fn readers_cannot_make_books(app: Application) -> laravel::Result<()> {
     app.get(&books).acting_as(&reader).await.assert_forbidden();
     app.post(&books)
         .acting_as(&reader)
-        .form([("title", "Mine"), ("price", "5")])
+        .form([("title", "Mine"), ("price", "5"), ("language", "en")])
         .await
         .assert_forbidden();
     app.get(&books).await.assert_redirect_to("/login");

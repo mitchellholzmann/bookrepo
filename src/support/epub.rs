@@ -261,6 +261,18 @@ impl Epub<'_> {
     }
 }
 
+/// Whether this is a code for a language as e-readers know them, such as `en`, `nl` or `pt-BR`.
+pub fn is_language(code: &str) -> bool {
+    let mut parts = code.split('-');
+    let letters = |part: &str| part.chars().all(|character| character.is_ascii_alphabetic());
+    let letters_and_digits = |part: &str| part.chars().all(|character| character.is_ascii_alphanumeric());
+
+    parts
+        .next()
+        .is_some_and(|language| matches!(language.len(), 2 | 3) && letters(language))
+        && parts.all(|part| matches!(part.len(), 1..=8) && letters_and_digits(part))
+}
+
 fn file_of(chapter: usize) -> String {
     format!("chapter-{chapter:03}.xhtml")
 }
