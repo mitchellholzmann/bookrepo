@@ -81,6 +81,21 @@ impl Payment {
         })
     }
 
+    /// The address of the page Stripe keeps for this payment, with the receipt to download.
+    /// It stops working after a while, so Stripe is asked for it each time.
+    pub async fn receipt_url(&self) -> laravel::Result<Option<String>> {
+        if let Some(invoice) = &self.stripe_invoice_id {
+            return Ok(stripe::invoice(invoice)
+                .await?
+                .and_then(|invoice| invoice.hosted_invoice_url));
+        }
+
+        match &self.stripe_payment_intent_id {
+            Some(payment_intent) => stripe::receipt_url(payment_intent).await,
+            None => Ok(None),
+        }
+    }
+
     /// Stripe can report a payment before it reports the subscription the payment is for.
     /// The membership is then taken over from Stripe first.
     async fn membership_of(subscription: &str) -> laravel::Result<Option<Membership>> {
@@ -105,6 +120,8 @@ impl Payment {
 #[derive(db::FromRow, Serialize)]
 pub struct PaymentLine {
     pub id: u64,
+    /// Set when the payment is a donation. Other payments are for a membership.
+    pub donation_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
     pub paid_at: Timestamp,
@@ -119,6 +136,7 @@ impl PaymentLine {
             .join("writers", col("writers.id").eq(col("payments.writer_id")))
             .select([
                 "payments.id",
+                "payments.donation_id",
                 "payments.amount",
                 "payments.currency",
                 "payments.paid_at",

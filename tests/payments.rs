@@ -1,4 +1,4 @@
-use app::models::{Membership, Payment, Tier, User, Writer};
+use app::models::{Donation, Membership, Payment, Tier, User, Writer};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -30,6 +30,41 @@ async fn paid(membership: &Membership, amount: u32, days_ago: i64) -> laravel::R
         paid_at: laravel::now().minus(days_ago.days()).timestamp(),
     })
     .await
+}
+
+/// A donation to the writer with this pen name. Stripe knows its payment by an id that starts with `pi_gift`.
+/// Without a giver it comes from someone who was not logged in.
+async fn gave(giver: Option<&User>, pen_name: &str) -> laravel::Result<Payment> {
+    let writer = create!(Writer::factory() { pen_name: pen_name }).await?;
+    let donation = create!(Donation::factory() { writer: &writer, user_id: giver.map(|giver| giver.id) }).await?;
+
+    create!(Payment {
+        user_id: donation.user_id,
+        writer_id: writer.id,
+        donation_id: Some(donation.id),
+        amount: 750_u32,
+        currency: "eur",
+        stripe_payment_intent_id: Some(format!("pi_gift_{}", donation.id)),
+        paid_at: laravel::now().timestamp(),
+        ..
+    })
+    .await
+}
+
+/// Stripe, knowing the payment of every donation with the receipt of its charge.
+fn stripe_with_the_receipt_of_a_donation() -> client::HttpFake {
+    client::fake()
+        .with(
+            "api.stripe.com/v1/payment_intents/pi_gift*",
+            json!({
+                "id": "pi_gift",
+                "latest_charge": {
+                    "id": "ch_gift",
+                    "receipt_url": "https://pay.stripe.com/receipts/payment/test_example",
+                },
+            }),
+        )
+        .prevent_stray_requests()
 }
 
 #[laravel::test]
@@ -155,6 +190,45 @@ async fn a_receipt_is_only_for_the_reader_who_paid(app: Application) -> laravel:
 
     // Stripe no longer knows the invoice.
     app.get(&receipt).acting_as(&reader).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_donation_stands_among_the_payments_of_the_reader_who_gave(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+    let for_a_month = paid(&membership, 500, 3).await?;
+    let donation = gave(Some(&reader), "Cy Marlow").await?;
+    gave(None, "Bo Reed").await?;
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 2)
+        .equals("payments.data.0.id", donation.id)
+        .equals("payments.data.0.donation_id", donation.donation_id)
+        .equals("payments.data.0.writer", "Cy Marlow")
+        .equals("payments.data.0.amount", 750)
+        .equals("payments.data.1.id", for_a_month.id)
+        .equals("payments.data.1.donation_id", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn the_receipt_of_a_donation_is_the_one_stripe_made_for_the_payment(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let donation = gave(Some(&reader), "Cy Marlow").await?;
+    let http = stripe_with_the_receipt_of_a_donation();
+
+    app.get(format!("/payments/{}/receipt", donation.id))
+        .acting_as(&reader)
+        .await
+        .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
+
+    http.assert_sent(|request| request.url().contains("/v1/payment_intents/pi_gift_"));
 
     Ok(())
 }

@@ -591,3 +591,29 @@ pub async fn start_donation_checkout(donation: &NewDonation<'_>) -> laravel::Res
 
     Ok(checkout)
 }
+
+#[derive(Deserialize)]
+struct PaymentIntent {
+    latest_charge: Option<Charge>,
+}
+
+#[derive(Deserialize)]
+struct Charge {
+    receipt_url: Option<String>,
+}
+
+/// The page Stripe keeps with the receipt of a payment that has no invoice.
+pub async fn receipt_url(payment_intent: &str) -> laravel::Result<Option<String>> {
+    let response = api()?
+        .get(format!("/payment_intents/{payment_intent}"))
+        .query([("expand[]", "latest_charge")])
+        .await?;
+
+    if response.status() == 404 {
+        return Ok(None);
+    }
+
+    let intent: PaymentIntent = response.ensure_successful()?.json()?;
+
+    Ok(intent.latest_charge.and_then(|charge| charge.receipt_url))
+}

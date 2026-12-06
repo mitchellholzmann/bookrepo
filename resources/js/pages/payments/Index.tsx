@@ -9,6 +9,8 @@ interface Payment {
     amount: number;
     currency: string;
     paid_at: string;
+    /** Set when the payment is a donation. Other payments are for a membership. */
+    donation_id: number | null;
     /** The pen name of the writer the money went to. */
     writer: string;
 }
@@ -44,7 +46,8 @@ export default function Index({ payments }: Props) {
                             <li key={payment.id} className="flex items-center justify-between gap-4 px-4 py-3">
                                 <div className="flex min-w-0 flex-col">
                                     <span className="font-medium">
-                                        {formatMoney(payment.amount, payment.currency)} for your membership of{' '}
+                                        {formatMoney(payment.amount, payment.currency)}{' '}
+                                        {payment.donation_id === null ? 'for your membership of' : 'as a donation to'}{' '}
                                         {payment.writer}
                                     </span>
                                     <span className="text-sm text-zinc-600">{formatDate(payment.paid_at)}</span>
