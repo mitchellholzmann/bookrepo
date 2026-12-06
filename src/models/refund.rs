@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
@@ -23,8 +24,9 @@ pub struct Refund {
 }
 
 impl Refund {
-    /// Writes down a refund that Stripe reports. Gives the refund back the first time only, and
-    /// nothing for a refund that did not go through or for a payment this site does not know.
+    /// Writes down a refund that Stripe reports, and takes back what the payment was for once all of
+    /// it went back. Gives the refund back the first time only, and nothing for a refund that did not
+    /// go through or for a payment this site does not know.
     pub async fn record(refund: &stripe::Refund) -> laravel::Result<Option<Self>> {
         if !refund.goes_through() {
             return Ok(None);
@@ -36,23 +38,40 @@ impl Refund {
             return Ok(None);
         };
 
-        let recorded = Self::first_or_create(
-            Self::stripe_refund_id.eq(&refund.id),
-            create!(Refund {
-                payment_id: payment.id,
-                amount: refund.amount,
-                currency: &refund.currency,
-                refunded_at: Timestamp::from_second(refund.created)?,
-                ..
-            }),
-        )
-        .found_or_created()
-        .await?;
+        // Together or not at all, so that a refund that could not be finished is done again next time.
+        db::transaction(async |_| {
+            let recorded = Self::first_or_create(
+                Self::stripe_refund_id.eq(&refund.id),
+                create!(Refund {
+                    payment_id: payment.id,
+                    amount: refund.amount,
+                    currency: &refund.currency,
+                    refunded_at: Timestamp::from_second(refund.created)?,
+                    ..
+                }),
+            )
+            .found_or_created()
+            .await?;
 
-        Ok(match recorded {
-            FoundOrCreated::Created(refund) => Some(refund),
-            FoundOrCreated::Found(_) => None,
+            let FoundOrCreated::Created(recorded) = recorded else {
+                return Ok(None);
+            };
+
+            if payment.refunded().await? >= payment.amount {
+                Self::take_back_what_was_paid_for(&payment).await?;
+            }
+
+            Ok(Some(recorded))
         })
+        .await
+    }
+
+    async fn take_back_what_was_paid_for(payment: &Payment) -> laravel::Result<()> {
+        if let Some(mut purchase) = payment.purchase().first().await? {
+            purchase.take_back().await?;
+        }
+
+        Ok(())
     }
 }
 

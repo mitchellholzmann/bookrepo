@@ -103,6 +103,18 @@ impl Payment {
         Self::query().filter(Self::stripe_invoice_id.eq(invoice)).first().await
     }
 
+    /// How much of this payment went back.
+    pub async fn refunded(&self) -> laravel::Result<u32> {
+        let refunded: Option<i64> = db::table("refunds")
+            .filter(col("payment_id").eq(self.id))
+            .sum("amount")
+            .await?;
+
+        Ok(refunded
+            .and_then(|refunded| u32::try_from(refunded).ok())
+            .unwrap_or_default())
+    }
+
     /// The address of the page Stripe keeps for this payment, with the receipt to download.
     /// It stops working after a while, so Stripe is asked for it each time.
     pub async fn receipt_url(&self) -> laravel::Result<Option<String>> {

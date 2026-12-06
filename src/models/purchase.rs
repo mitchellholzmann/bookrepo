@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model, update};
 use laravel::time::Timestamp;
 
 use crate::events::PurchasePaid;
@@ -17,6 +17,8 @@ pub struct Purchase {
     /// Empty when the whole story was bought.
     pub chapter_id: Option<u64>,
     pub stripe_checkout_session_id: String,
+    /// Set when the money went back. The buyer then no longer has what they bought.
+    pub refunded_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -44,6 +46,7 @@ impl Purchase {
         let purchases = Self::query()
             .filter(Self::story_id.eq(story.id))
             .filter(Self::user_id.is_in(readers))
+            .filter(Self::refunded_at.is_null())
             .get()
             .await?;
         let mut bought: HashMap<u64, Bought> = HashMap::new();
@@ -64,6 +67,18 @@ impl Purchase {
 }
 
 impl Purchase {
+    /// Takes what was bought back from its buyer, because the money went back.
+    pub async fn take_back(&mut self) -> laravel::Result<()> {
+        if self.refunded_at.is_none() {
+            update!(self {
+                refunded_at: Some(laravel::now().timestamp())
+            })
+            .await?;
+        }
+
+        Ok(())
+    }
+
     /// Whether a checkout at Stripe is the one of this reader for this story, or for this chapter of it.
     pub fn is_checkout_of(checkout: &CheckoutSession, reader: &User, story: &Story, chapter: Option<&Chapter>) -> bool {
         let details = &checkout.metadata;

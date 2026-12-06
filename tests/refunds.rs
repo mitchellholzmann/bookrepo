@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordRefund;
-use app::models::{Donation, Membership, Payment, Refund, User, Writer};
+use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, User, Writer};
 use laravel::http::client::{self, HttpFake};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -45,6 +45,62 @@ async fn month() -> laravel::Result<Payment> {
         stripe_invoice_id: "in_month",
     })
     .await
+}
+
+/// A story of Ada Quill whose two chapters stay closed for a month, and a reader who bought
+/// either the second chapter or the whole story for 12.00. Stripe knows the payment as `pi_buy`.
+async fn bought(whole_story: bool) -> laravel::Result<(User, Vec<Chapter>)> {
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let story = create!(Story::factory() {
+        writer: &writer,
+        title: "The Lighthouse",
+        release_mode: ReleaseMode::ByDays,
+        public_wait: 30u32,
+    })
+    .await?;
+    let mut chapters = Vec::new();
+
+    for position in 1..=2 {
+        chapters.push(
+            create!(Chapter::factory() {
+                story: &story,
+                position: position,
+                published_at: Some(laravel::now().minus(1.day()).timestamp()),
+            })
+            .await?,
+        );
+    }
+
+    let reader = User::factory().create().await?;
+    let purchase = create!(Purchase::factory() {
+        user: &reader,
+        story: &story,
+        chapter_id: (!whole_story).then_some(chapters[1].id),
+    })
+    .await?;
+
+    create!(Payment {
+        user_id: Some(reader.id),
+        writer_id: writer.id,
+        purchase_id: Some(purchase.id),
+        amount: 1200_u32,
+        currency: "eur",
+        stripe_payment_intent_id: Some("pi_buy".to_string()),
+        paid_at: laravel::now().timestamp(),
+        ..
+    })
+    .await?;
+
+    Ok((reader, chapters))
+}
+
+/// The page a reader gets when they open a chapter: the chapter itself, or the one that says it is closed.
+async fn opens(app: &Application, reader: &User, chapter: &Chapter, component: &str) {
+    app.get(format!("/stories/the-lighthouse/chapters/{}", chapter.id))
+        .acting_as(reader)
+        .await
+        .assert_inertia()
+        .component(component);
 }
 
 /// A refund of a payment, as Stripe reports it.
@@ -192,6 +248,55 @@ async fn a_refund_that_did_not_go_through_or_is_of_an_unknown_payment_is_left_al
     report(&app, "refund.created", without_payment).await;
 
     app.assert_database_count("refunds", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_bought_chapter_closes_again_when_its_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, chapters) = bought(false).await?;
+    let _http = stripe();
+
+    opens(&app, &reader, &chapters[1], "stories/chapters/Show").await;
+
+    report(&app, "refund.created", refund("re_buy", "pi_buy", 1200, "succeeded")).await;
+
+    opens(&app, &reader, &chapters[1], "stories/chapters/Locked").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_bought_story_closes_again_when_its_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, chapters) = bought(true).await?;
+    let _http = stripe();
+
+    report(&app, "refund.created", refund("re_buy", "pi_buy", 1200, "succeeded")).await;
+
+    for chapter in &chapters {
+        opens(&app, &reader, chapter, "stories/chapters/Locked").await;
+    }
+    app.get("/stories/the-lighthouse")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("bought", false);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn what_was_bought_stays_until_all_of_its_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, chapters) = bought(false).await?;
+    let _http = stripe();
+
+    report(&app, "refund.created", refund("re_part", "pi_buy", 200, "succeeded")).await;
+
+    opens(&app, &reader, &chapters[1], "stories/chapters/Show").await;
+
+    report(&app, "refund.created", refund("re_rest", "pi_buy", 1000, "succeeded")).await;
+
+    opens(&app, &reader, &chapters[1], "stories/chapters/Locked").await;
 
     Ok(())
 }
