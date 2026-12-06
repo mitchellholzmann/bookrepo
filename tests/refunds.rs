@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordRefund;
+use app::mail::PaymentRefunded;
 use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, Tier, User, Writer};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
+use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -400,6 +402,96 @@ async fn a_membership_that_has_ended_is_left_alone(app: Application) -> laravel:
 
     assert_eq!(ended_at_stripe(&http), 0);
     app.assert_database_count("refunds", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn someone_who_gave_without_an_account_hears_about_the_refund_by_email(app: Application) -> laravel::Result<()> {
+    let payment = donation().await?;
+    let donation = payment.donation().first_or_fail().await?;
+    let _http = stripe();
+    let mail = mail::fake();
+
+    report(&app, "refund.created", refund("re_gift", "pi_gift", 750, "pending")).await;
+    report(&app, "refund.updated", refund("re_gift", "pi_gift", 750, "succeeded")).await;
+
+    mail.assert_queued_times::<PaymentRefunded>(1);
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.has_to(&donation.email)
+            && queued.subject() == "Your refund of EUR 7.50 from Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("The EUR 7.50 you paid to Ada Quill on")
+                    && html.contains("Donation to Ada Quill")
+                    && html.contains("5 to 10 working days")
+                    && !html.contains("With the money back")
+                    && !html.contains("/payments")
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_buyer_hears_that_what_they_bought_is_no_longer_theirs(app: Application) -> laravel::Result<()> {
+    let (reader, _) = bought(false).await?;
+    let _http = stripe();
+    let mail = mail::fake();
+
+    report(&app, "refund.created", refund("re_part", "pi_buy", 200, "succeeded")).await;
+
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your refund of EUR 2.00 from Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("EUR 2.00 of the EUR 12.00 you paid to Ada Quill on")
+                    && html.contains("The Lighthouse, chapter")
+                    && !html.contains("With the money back")
+                    && html.contains("/payments\"")
+            })
+    });
+
+    report(&app, "refund.created", refund("re_rest", "pi_buy", 1000, "succeeded")).await;
+
+    mail.assert_queued_times::<PaymentRefunded>(2);
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.subject() == "Your refund of EUR 10.00 from Ada Quill"
+            && queued
+                .html()
+                .is_some_and(|html| html.contains("With the money back, what you bought is no longer yours to read."))
+    });
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_member_hears_that_the_membership_ended_with_the_refund(app: Application) -> laravel::Result<()> {
+    let (reader, tier, _) = member().await?;
+    let _http = stripe_with_a_membership(&reader, &tier);
+    let mail = mail::fake();
+
+    report(&app, "refund.created", refund("re_first", "pi_first", 500, "succeeded")).await;
+
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.html().is_some_and(|html| {
+                html.contains("Membership of Ada Quill, tier Patron") && !html.contains("With the money back")
+            })
+    });
+
+    report(
+        &app,
+        "refund.created",
+        refund("re_newest", "pi_newest", 500, "succeeded"),
+    )
+    .await;
+
+    mail.assert_queued_times::<PaymentRefunded>(2);
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued
+            .html()
+            .is_some_and(|html| html.contains("With the money back, your membership of Ada Quill has ended."))
+    });
 
     Ok(())
 }

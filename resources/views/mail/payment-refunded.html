@@ -1,0 +1,28 @@
+{#- The email that tells someone that a payment of theirs, or a part of it, is given back. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your refund</h1>
+    {% if partly -%}
+    <p>{{ amount }} of the {{ paid }} you paid to {{ writer }} on {{ paid_at|date("%-d %B %Y") }} is given back to you.</p>
+    {%- else -%}
+    <p>The {{ paid }} you paid to {{ writer }} on {{ paid_at|date("%-d %B %Y") }} is given back to you.</p>
+    {%- endif %}
+
+    {% call mail.panel() %}
+        <strong>{{ amount }}</strong><br>
+        Refunded on {{ refunded_at|date("%-d %B %Y") }}<br>
+        {{ line }}
+    {% endcall %}
+
+    <p>The money goes back the way you paid. It usually takes 5 to 10 working days before your bank shows it.</p>
+
+    {% if loss -%}
+    <p>{{ loss }}</p>
+    {%- endif %}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}You get this email because you paid {{ writer }} on {{ app_name }}.{% if payments_url %} What you paid and what went back is on <a href="{{ payments_url }}">the page with your payments</a>.{% endif %}{% endcall %}
+{% endblock %}

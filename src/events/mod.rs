@@ -22,3 +22,9 @@ pub struct DonationReceived {
 pub struct PurchasePaid {
     pub purchase_id: u64,
 }
+
+/// Money went back to someone who paid.
+#[derive(Event)]
+pub struct RefundGiven {
+    pub refund_id: u64,
+}

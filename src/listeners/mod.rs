@@ -2,9 +2,9 @@ use laravel::event::{Event, listener};
 use laravel::mail;
 use laravel::prelude::*;
 
-use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind, PurchasePaid};
-use crate::mail::{DonationArrived, PaymentFailed, PaymentReceipt};
-use crate::models::{Donation, Membership, Payment, Purchase, Tier, Writer};
+use crate::events::{DonationReceived, ExampleEvent, MembershipFellBehind, PurchasePaid, RefundGiven};
+use crate::mail::{DonationArrived, PaymentFailed, PaymentReceipt, PaymentRefunded};
+use crate::models::{Donation, Membership, Payment, Purchase, Refund, Tier, Writer};
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
@@ -73,6 +73,28 @@ pub async fn send_the_buyer_a_receipt(event: Event<PurchasePaid>) -> laravel::Re
     mail::to(&purchase.user)
         .queue(PaymentReceipt::new(&payment).await?)
         .await?;
+
+    Ok(())
+}
+
+#[listener]
+pub async fn tell_who_paid_about_a_refund(event: Event<RefundGiven>) -> laravel::Result<()> {
+    let refund = Refund::query()
+        .with(Refund::payment)
+        .find_or_fail(event.refund_id)
+        .await?;
+    let payment: &Payment = &refund.payment;
+    let email = PaymentRefunded::new(&refund, payment).await?;
+
+    // Someone who gave without an account left their address with the donation.
+    match payment.user().first().await? {
+        Some(reader) => mail::to(&reader).queue(email).await?,
+        None => {
+            let donation = payment.donation().first_or_fail().await?;
+
+            mail::to(donation.email.as_str()).queue(email).await?
+        }
+    };
 
     Ok(())
 }

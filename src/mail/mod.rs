@@ -5,7 +5,7 @@ use laravel::url;
 use serde::Serialize;
 
 use crate::http::handlers::{payment_method, payments, receipts, stories, support, writing};
-use crate::models::{ChapterLine, Donation, Membership, Payment, Purchase, Story, User, Writer};
+use crate::models::{ChapterLine, Donation, Membership, Payment, Purchase, Refund, Story, User, Writer};
 use crate::support::money;
 
 pub mod smtp;
@@ -77,70 +77,144 @@ pub struct PaymentReceipt {
 impl PaymentReceipt {
     pub async fn new(payment: &Payment) -> laravel::Result<Self> {
         let writer = payment.writer().first_or_fail().await?.pen_name;
-        let mut read_url = None;
+        let paid_for = PaidFor::of(payment, &writer).await?;
 
-        let (summary, line) = if let Some(purchase) = payment.purchase_id {
+        Ok(Self {
+            amount: money::display(payment.amount, &payment.currency),
+            writer,
+            summary: paid_for.summary,
+            line: paid_for.line,
+            paid_at: payment.paid_at,
+            number: payment.number.clone(),
+            receipt_url: url::signed_route(receipts::show, payment)?,
+            read_url: paid_for.read_url,
+            payments_url: payments_url_for(payment)?,
+        })
+    }
+}
+
+/// The page with someone's payments, which only someone with an account has.
+fn payments_url_for(payment: &Payment) -> laravel::Result<Option<String>> {
+    match payment.user_id {
+        Some(_) => Ok(Some(route!(payments::index)?)),
+        None => Ok(None),
+    }
+}
+
+/// What a payment was for, in the words of the emails about it.
+struct PaidFor {
+    /// A sentence that says the payment came through.
+    summary: String,
+    /// What was paid for, as a line next to the amount.
+    line: String,
+    /// Where to read what was bought.
+    read_url: Option<String>,
+}
+
+impl PaidFor {
+    async fn of(payment: &Payment, writer: &str) -> laravel::Result<Self> {
+        if let Some(purchase) = payment.purchase_id {
             let purchase = Purchase::query()
                 .with((Purchase::story, Purchase::chapter))
                 .find_or_fail(purchase)
                 .await?;
             let story: &Story = &purchase.story;
 
-            match purchase.chapter.as_ref() {
-                Some(chapter) => {
-                    read_url = Some(route!(stories::chapters::show, story, chapter)?);
+            return Ok(match purchase.chapter.as_ref() {
+                Some(chapter) => Self {
+                    summary: format!(
+                        "Your payment for the chapter {} of {} came through. It is yours to read for good.",
+                        chapter.title, story.title
+                    ),
+                    line: format!("{}, chapter {}", story.title, chapter.title),
+                    read_url: Some(route!(stories::chapters::show, story, chapter)?),
+                },
+                None => Self {
+                    summary: format!(
+                        "Your payment for {} came through. Every chapter opens to you as soon as it is out.",
+                        story.title
+                    ),
+                    line: format!("{}, the whole story", story.title),
+                    read_url: Some(route!(stories::show, story)?),
+                },
+            });
+        }
 
-                    (
-                        format!(
-                            "Your payment for the chapter {} of {} came through. It is yours to read for good.",
-                            chapter.title, story.title
-                        ),
-                        format!("{}, chapter {}", story.title, chapter.title),
-                    )
-                }
-                None => {
-                    read_url = Some(route!(stories::show, story)?);
-
-                    (
-                        format!(
-                            "Your payment for {} came through. Every chapter opens to you as soon as it is out.",
-                            story.title
-                        ),
-                        format!("{}, the whole story", story.title),
-                    )
-                }
-            }
-        } else if let Some(membership) = payment.membership_id {
+        if let Some(membership) = payment.membership_id {
             // The tier the reader has with the writer when the email is written.
             let membership = Membership::query()
                 .with(Membership::tier)
                 .find_or_fail(membership)
                 .await?;
 
-            (
-                format!("Your payment for your membership of {writer} came through."),
-                format!("Membership of {writer}, tier {}", membership.tier.name),
-            )
+            return Ok(Self {
+                summary: format!("Your payment for your membership of {writer} came through."),
+                line: format!("Membership of {writer}, tier {}", membership.tier.name),
+                read_url: None,
+            });
+        }
+
+        Ok(Self {
+            summary: format!("Your donation to {writer} came through."),
+            line: format!("Donation to {writer}"),
+            read_url: None,
+        })
+    }
+}
+
+/// Tells someone that a payment of theirs, or a part of it, is given back.
+#[derive(Mailable)]
+#[mail(subject = "Your refund of {amount} from {writer}")]
+pub struct PaymentRefunded {
+    /// What went back with this refund.
+    pub amount: String,
+    pub writer: String,
+    /// What was paid at the time.
+    pub paid: String,
+    pub paid_at: Timestamp,
+    /// Whether this refund is less than what was paid.
+    pub partly: bool,
+    /// What was paid for, as a line next to the amount.
+    pub line: String,
+    pub refunded_at: Timestamp,
+    /// What the person who paid no longer has now that all of the money went back.
+    pub loss: Option<String>,
+    /// Only for someone with an account.
+    pub payments_url: Option<String>,
+}
+
+impl PaymentRefunded {
+    pub async fn new(refund: &Refund, payment: &Payment) -> laravel::Result<Self> {
+        let writer = payment.writer().first_or_fail().await?.pen_name;
+        let line = PaidFor::of(payment, &writer).await?.line;
+        let all_went_back = payment.refunded().await? >= payment.amount;
+
+        let loss = if !all_went_back {
+            None
+        } else if payment.purchase_id.is_some() {
+            Some("With the money back, what you bought is no longer yours to read.".to_string())
+        } else if let Some(membership) = payment.membership().first().await?
+            && !membership.runs()
+            && membership
+                .newest_payment()
+                .await?
+                .is_some_and(|newest| newest.id == payment.id)
+        {
+            Some(format!("With the money back, your membership of {writer} has ended."))
         } else {
-            (
-                format!("Your donation to {writer} came through."),
-                format!("Donation to {writer}"),
-            )
+            None
         };
 
         Ok(Self {
-            amount: money::display(payment.amount, &payment.currency),
+            amount: money::display(refund.amount, &refund.currency),
             writer,
-            summary,
-            line,
+            paid: money::display(payment.amount, &payment.currency),
             paid_at: payment.paid_at,
-            number: payment.number.clone(),
-            receipt_url: url::signed_route(receipts::show, payment)?,
-            read_url,
-            payments_url: match payment.user_id {
-                Some(_) => Some(route!(payments::index)?),
-                None => None,
-            },
+            partly: refund.amount < payment.amount,
+            line,
+            refunded_at: refund.refunded_at,
+            loss,
+            payments_url: payments_url_for(payment)?,
         })
     }
 }

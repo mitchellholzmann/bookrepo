@@ -2,6 +2,7 @@ use laravel::db;
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+use crate::events::RefundGiven;
 use crate::models::{Membership, Payment};
 use crate::support::stripe;
 
@@ -60,6 +61,8 @@ impl Refund {
             if payment.refunded().await? >= payment.amount {
                 Self::take_back_what_was_paid_for(&payment).await?;
             }
+
+            RefundGiven { refund_id: recorded.id }.dispatch().await?;
 
             Ok(Some(recorded))
         })
