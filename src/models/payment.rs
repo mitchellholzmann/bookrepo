@@ -167,6 +167,10 @@ pub struct PaymentLine {
     pub story: Option<String>,
     /// The title of the chapter that was bought.
     pub chapter: Option<String>,
+    /// How much of the payment went back, when any of it did.
+    pub refunded: Option<i64>,
+    /// When the last of that went back.
+    pub refunded_at: Option<Timestamp>,
 }
 
 impl PaymentLine {
@@ -177,6 +181,10 @@ impl PaymentLine {
             .left_join("purchases", col("purchases.id").eq(col("payments.purchase_id")))
             .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
+            .left_join(
+                db::sub(Self::refunded(), "refunded"),
+                col("refunded.payment_id").eq(col("payments.id")),
+            )
             .select([
                 "payments.id",
                 "payments.donation_id",
@@ -187,10 +195,25 @@ impl PaymentLine {
                 "writers.pen_name as writer",
                 "stories.title as story",
                 "chapters.title as chapter",
+                "refunded.refunded",
+                "refunded.refunded_at",
             ])
             .filter(col("payments.user_id").eq(user.id))
             .order_by(col("payments.paid_at").desc())
             .order_by(col("payments.id").desc())
+    }
+}
+
+impl PaymentLine {
+    /// What went back of each payment, and when the last of it did.
+    fn refunded() -> Builder {
+        db::table("refunds")
+            .select((
+                "payment_id",
+                col("amount").sum().alias("refunded"),
+                col("refunded_at").max().alias("refunded_at"),
+            ))
+            .group_by(["payment_id"])
     }
 }
 

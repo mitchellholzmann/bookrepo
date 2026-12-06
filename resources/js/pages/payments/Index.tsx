@@ -19,6 +19,20 @@ interface Payment {
     story: string | null;
     /** The title of the chapter that was bought. */
     chapter: string | null;
+    /** How much of the payment went back, when any of it did, and when the last of that went back. */
+    refunded: number | null;
+    refunded_at: string | null;
+}
+
+/** What went back of a payment, for the line under it. */
+function refund(payment: Payment) {
+    if (payment.refunded === null || payment.refunded_at === null) {
+        return null;
+    }
+
+    return payment.refunded >= payment.amount
+        ? `Refunded on ${formatDate(payment.refunded_at)}`
+        : `${formatMoney(payment.refunded, payment.currency)} refunded on ${formatDate(payment.refunded_at)}`;
 }
 
 /** What a payment was for, to follow the amount. */
@@ -70,6 +84,9 @@ export default function Index({ payments }: Props) {
                                         {formatMoney(payment.amount, payment.currency)} {purpose(payment)}
                                     </span>
                                     <span className="text-sm text-zinc-600">{formatDate(payment.paid_at)}</span>
+                                    {refund(payment) && (
+                                        <span className="text-sm text-zinc-600">{refund(payment)}</span>
+                                    )}
                                 </div>
                                 {/* The receipt is on another site, so this is a plain link that leaves the page. */}
                                 <a

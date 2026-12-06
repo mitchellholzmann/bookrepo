@@ -1,8 +1,9 @@
 use app::http::handlers::receipts;
-use app::models::{Chapter, Donation, Membership, Payment, Purchase, Story, Tier, User, Writer};
+use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, Story, Tier, User, Writer};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::url;
 
 fn taking_payments() -> Application {
@@ -346,6 +347,40 @@ async fn what_a_reader_bought_stands_among_their_payments_with_its_receipt(app: 
         .acting_as(&reader)
         .await
         .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reader_sees_what_went_back_of_a_payment(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let membership = member_of(&reader, "Ada Quill").await?;
+    let kept = paid(&membership, 500, 60).await?;
+    let in_parts = paid(&membership, 500, 30).await?;
+    let in_full = paid(&membership, 500, 1).await?;
+    // The database keeps a moment less precisely than the clock gives it, so these are whole seconds.
+    let today = laravel::now().timestamp().as_second();
+    let first = Timestamp::from_second(today - 20 * 86_400)?;
+    let second = Timestamp::from_second(today - 10 * 86_400)?;
+
+    create!(Refund::factory() { payment: &in_parts, amount: 100_u32, refunded_at: first }).await?;
+    create!(Refund::factory() { payment: &in_parts, amount: 150_u32, refunded_at: second }).await?;
+    create!(Refund::factory() { payment: &in_full, amount: 500_u32 }).await?;
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 3)
+        .equals("payments.data.0.id", in_full.id)
+        .equals("payments.data.0.refunded", 500)
+        .has("payments.data.0.refunded_at")
+        .equals("payments.data.1.id", in_parts.id)
+        .equals("payments.data.1.refunded", 250)
+        .equals("payments.data.1.refunded_at", second.to_string())
+        .equals("payments.data.2.id", kept.id)
+        .equals("payments.data.2.refunded", json!(null))
+        .equals("payments.data.2.refunded_at", json!(null));
 
     Ok(())
 }
