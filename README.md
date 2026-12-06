@@ -22,12 +22,13 @@ What works today:
 - Blog posts, with the same editor and the same three states
 - Public pages for a story and for each chapter that is out, with links to the previous and the next chapter
 - A public blog with a page for each post that is out
+- Following a story, with a page that lists the stories a reader follows
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
-- Reading preferences, following a story and getting an email when a new chapter is out
+- An email to the followers of a story when a new chapter is out, and reading preferences
 - Early access, so supporters can read new chapters before everyone else
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
