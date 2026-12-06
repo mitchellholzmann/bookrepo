@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 
 import ChapterNav, { type Neighbour } from '../../../components/ChapterNav';
+import TierOfferLink, { type TierOffer } from '../../../components/TierOfferLink';
 import AppLayout from '../../../layouts/AppLayout';
 import { lockSentence, type Lock } from '../../../lib/locks';
 import { formatMoney } from '../../../lib/money';
@@ -18,6 +19,8 @@ interface Props {
     };
     lock: Lock;
     open_to: string | null;
+    /** The tier a reader can pay for every month to read on. Empty when no tier that opens the chapter is sold. */
+    tier_offer: TierOffer | null;
     /** What a reader can pay once to read on, in cents. Empty for what is not sold. */
     offers: {
         chapter: number | null;
@@ -28,7 +31,16 @@ interface Props {
     next: Neighbour | null;
 }
 
-export default function Locked({ story, chapter, lock, open_to: openTo, offers, previous, next }: Props) {
+export default function Locked({
+    story,
+    chapter,
+    lock,
+    open_to: openTo,
+    tier_offer: tierOffer,
+    offers,
+    previous,
+    next,
+}: Props) {
     const { auth } = usePage().props;
 
     return (
@@ -64,7 +76,7 @@ export default function Locked({ story, chapter, lock, open_to: openTo, offers, 
                     {openTo && !('tier' in lock) && (
                         <p className="text-zinc-700">Readers with the tier {openTo} can read it now.</p>
                     )}
-                    {(offers.chapter !== null || offers.story !== null) && (
+                    {(tierOffer !== null || offers.chapter !== null || offers.story !== null) && (
                         <div className="my-2 flex flex-wrap items-center gap-x-6 gap-y-3">
                             {offers.chapter !== null && (
                                 <Link
@@ -74,6 +86,7 @@ export default function Locked({ story, chapter, lock, open_to: openTo, offers, 
                                     Buy this chapter for {formatMoney(offers.chapter, offers.currency)}
                                 </Link>
                             )}
+                            {tierOffer !== null && <TierOfferLink offer={tierOffer} quiet={offers.chapter !== null} />}
                             {offers.story !== null && (
                                 <Link
                                     href={`/stories/${story.slug}/purchase/create`}

@@ -1,9 +1,12 @@
 use laravel::auth::Auth;
+use laravel::config::Section;
 use laravel::db::col;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
 
+use crate::config::services::Stripe;
+use crate::http::handlers::tiers;
 use crate::models::{Post, PostLine, PublishState, User, Writer};
 use crate::support::rich_text;
 
@@ -24,7 +27,7 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render("posts/Index", props! { posts }))
 }
 
-pub async fn show(auth: Auth<User>, post: Post) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, post: Post) -> laravel::Result<Page> {
     laravel::abort_if(post.publish_state() != PublishState::Published, 404)?;
 
     let writer = post.writer().first_or_fail().await?;
@@ -43,6 +46,7 @@ pub async fn show(auth: Auth<User>, post: Post) -> laravel::Result<Page> {
                     "published_at": post.published_at,
                 }),
                 writer => json!({ "pen_name": writer.pen_name, "slug": writer.slug }),
+                tier_offer => tiers::offer(&stripe, reader.as_ref(), writer.id, tier.level).await?,
                 tier => tier.name,
             },
         ));

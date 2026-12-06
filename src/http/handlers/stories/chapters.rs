@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::config::payments::Payments;
 use crate::config::services::Stripe;
+use crate::http::handlers::tiers;
 use crate::models::{Chapter, Story, User};
 use crate::support::rich_text;
 
@@ -50,8 +51,11 @@ pub async fn show(
         .tier_waits()
         .await?
         .into_iter()
-        .find(|tier| story.release_mode.locks(tier.audience(), &chapters)[index].is_none())
-        .map(|tier| tier.name);
+        .find(|tier| story.release_mode.locks(tier.audience(), &chapters)[index].is_none());
+    let tier_offer = match &open_to {
+        Some(tier) => tiers::offer(&config, reader.as_ref(), story.writer_id, tier.level).await?,
+        None => None,
+    };
     // A chapter that only waits can be bought, by itself or with the whole story.
     let sold = config.is_set() && lock.is_for_sale();
 
@@ -67,7 +71,8 @@ pub async fn show(
                 "preview": rich_text::preview(&chapter.body),
             }),
             lock,
-            open_to,
+            open_to => open_to.map(|tier| tier.name),
+            tier_offer,
             offers => json!({
                 "chapter": story.price_of_chapter().filter(|_| sold),
                 "story": story.price_of_story().filter(|_| sold),

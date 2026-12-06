@@ -29,6 +29,15 @@ pub struct Tier {
 }
 
 impl Tier {
+    /// The lowest tier of a writer that a reader can pay for, counted from a level up.
+    pub async fn for_sale_from(writer_id: u64, level: i32) -> laravel::Result<Option<Self>> {
+        Self::query()
+            .filter(Self::writer_id.eq(writer_id) & Self::level.ge(level) & Self::price.is_not_null())
+            .order_by(Self::level)
+            .first()
+            .await
+    }
+
     /// Whether a writer offers the tier with this id.
     pub async fn is_offered_by(id: u64, writer_id: u64) -> laravel::Result<bool> {
         Self::query()

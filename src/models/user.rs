@@ -56,10 +56,15 @@ impl User {
 
     /// Whether this reader pays a writer for a membership that has not come to an end.
     pub async fn is_member_of(&self, writer_id: u64) -> laravel::Result<bool> {
+        Ok(self.membership_with(writer_id).await?.is_some())
+    }
+
+    /// The membership this reader pays a writer for, when it has not come to an end.
+    pub async fn membership_with(&self, writer_id: u64) -> laravel::Result<Option<Membership>> {
         self.memberships()
             .filter(Membership::is_running())
             .has_where(Membership::tier, Tier::writer_id.eq(writer_id))
-            .exists()
+            .first()
             .await
     }
 }

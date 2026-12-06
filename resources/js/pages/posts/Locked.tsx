@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 
+import TierOfferLink, { type TierOffer } from '../../components/TierOfferLink';
 import AppLayout from '../../layouts/AppLayout';
 import { formatDate } from '../../lib/dates';
 
@@ -14,9 +15,11 @@ interface Props {
         slug: string;
     };
     tier: string;
+    /** The tier a reader can pay for every month to read the post. Empty when no tier that opens it is sold. */
+    tier_offer: TierOffer | null;
 }
 
-export default function Locked({ post, writer, tier }: Props) {
+export default function Locked({ post, writer, tier, tier_offer: tierOffer }: Props) {
     const { auth } = usePage().props;
 
     return (
@@ -54,6 +57,11 @@ export default function Locked({ post, writer, tier }: Props) {
                         This post is for supporters
                     </h2>
                     <p className="text-zinc-700">It is kept for readers with the tier {tier}.</p>
+                    {tierOffer !== null && (
+                        <div className="my-2 flex">
+                            <TierOfferLink offer={tierOffer} />
+                        </div>
+                    )}
                     {!auth.user && (
                         <p className="text-zinc-700">
                             Do you have a tier?{' '}
