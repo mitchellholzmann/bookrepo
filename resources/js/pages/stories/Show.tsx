@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePoll } from '@inertiajs/react';
 
 import Cover from '../../components/Cover';
 import FollowButton from '../../components/FollowButton';
@@ -45,6 +45,9 @@ interface Props {
 }
 
 export default function Show({ story, writer, chapters, following, bought, offer, goal, awaited_goals }: Props) {
+    // While a goal collects, what readers give shows up without loading the page again.
+    usePoll(15000, { only: ['goal', 'awaited_goals'] }, { autoStart: goal !== null });
+
     return (
         <AppLayout>
             <div className="flex items-start gap-6">
