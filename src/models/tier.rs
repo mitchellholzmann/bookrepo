@@ -22,6 +22,16 @@ pub struct Tier {
     pub access_grants: HasMany<AccessGrant>,
 }
 
+impl Tier {
+    /// Whether a writer offers the tier with this id.
+    pub async fn is_offered_by(id: u64, writer_id: u64) -> laravel::Result<bool> {
+        Self::query()
+            .filter(Self::id.eq(id) & Self::writer_id.eq(writer_id))
+            .exists()
+            .await
+    }
+}
+
 pub struct TierPolicy;
 
 #[policy]

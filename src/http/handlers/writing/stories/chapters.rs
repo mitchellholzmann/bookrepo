@@ -4,9 +4,9 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::http::handlers::writing::stories;
+use crate::http::handlers::writing::{stories, tiers};
 use crate::models::{Chapter, ChapterAccess, PublishState, Story, StoryPolicy, Tier, User};
 use crate::support::rich_text;
 
@@ -34,30 +34,12 @@ impl WriteChapter {
             return Ok(None);
         };
 
-        if !Tier::query()
-            .filter(Tier::id.eq(id) & Tier::writer_id.eq(story.writer_id))
-            .exists()
-            .await?
-        {
+        if !Tier::is_offered_by(id, story.writer_id).await? {
             invalid!(minimum_tier_id => "Pick one of your tiers.");
         }
 
         Ok(Some(id))
     }
-}
-
-/// The tiers a chapter of this story can be kept for, from the lowest to the highest.
-async fn tiers(story: &Story) -> laravel::Result<Vec<Value>> {
-    let tiers = Tier::query()
-        .filter(Tier::writer_id.eq(story.writer_id))
-        .order_by(Tier::level)
-        .get()
-        .await?;
-
-    Ok(tiers
-        .iter()
-        .map(|tier| json!({ "id": tier.id, "name": tier.name }))
-        .collect())
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
@@ -69,7 +51,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, story: Story) -> l
         "writing/chapters/Create",
         props! {
             story => json!({ "id": story.id, "title": story.title }),
-            tiers => tiers(&story).await?,
+            tiers => tiers::options(story.writer_id).await?,
         },
     ))
 }
@@ -109,7 +91,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, chapte
                 "access": chapter.access(),
                 "minimum_tier_id": chapter.minimum_tier_id,
             }),
-            tiers => tiers(&story).await?,
+            tiers => tiers::options(story.writer_id).await?,
         },
     ))
 }

@@ -3,7 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::models::{Chapter, Tier, TierPolicy, User};
 
@@ -99,4 +99,18 @@ async fn in_use(tier: &Tier) -> laravel::Result<bool> {
         .filter(Chapter::minimum_tier_id.eq(tier.id))
         .exists()
         .await
+}
+
+/// The tiers of a writer to pick from in a form, from the lowest to the highest.
+pub async fn options(writer_id: u64) -> laravel::Result<Vec<Value>> {
+    let tiers = Tier::query()
+        .filter(Tier::writer_id.eq(writer_id))
+        .order_by(Tier::level)
+        .get()
+        .await?;
+
+    Ok(tiers
+        .iter()
+        .map(|tier| json!({ "id": tier.id, "name": tier.name }))
+        .collect())
 }
