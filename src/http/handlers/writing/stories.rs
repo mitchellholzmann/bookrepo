@@ -82,3 +82,11 @@ pub async fn update(mut story: Story, Valid(form): Valid<EditStory>) -> laravel:
 
     Ok(redirect!(edit, &story).with("status", "Your story is saved."))
 }
+
+pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Redirect> {
+    user.authorize(StoryPolicy::delete, &story).await?;
+
+    story.delete().await?;
+
+    Ok(redirect!(index).with("status", "Your story is deleted."))
+}

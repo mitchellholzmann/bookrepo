@@ -211,6 +211,37 @@ async fn a_writer_cannot_change_the_story_of_another_writer(app: Application) ->
 }
 
 #[laravel::test]
+async fn a_writer_can_delete_their_story(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let story = create!(Story::factory() { writer: &writer }).await?;
+
+    app.delete(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/writing/stories")
+        .assert_session_has("status", "Your story is deleted.");
+
+    app.assert_model_missing(&story).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_delete_the_story_of_another_writer(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+    let story = Story::factory().create().await?;
+
+    app.delete(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    app.assert_model_exists(&story).await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn readers_cannot_open_the_stories_of_a_writer(app: Application) -> laravel::Result<()> {
     let reader = User::factory().create().await?;
 
