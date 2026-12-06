@@ -5,7 +5,7 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, admin, email_verification, following, home, memberships, new_passwords, password_reset_links,
+    about, admin, books, email_verification, following, home, memberships, new_passwords, password_reset_links,
     payment_method, payments, points, posts, receipts, registrations, sessions, stories, support, tiers,
     writer_profile, writers,
 };
@@ -84,6 +84,7 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
         route.get("/following", following::index);
+        route.get("/books", books::index);
         route.post("/stories/{story:slug}/follow", stories::follow::store);
         route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
 

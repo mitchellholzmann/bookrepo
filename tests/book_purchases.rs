@@ -651,3 +651,50 @@ async fn a_reported_book_that_is_gone_or_of_another_story_is_left_alone(app: App
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_reader_finds_their_books_on_one_page(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let (reader, _) = owner_of(&book).await?;
+    let another = create!(Book::factory() { title: "A book of tides" }).await?;
+    let returned = create!(Book::factory() { title: "Given back" }).await?;
+    let never_bought = Book::factory().create().await?;
+
+    create!(Purchase::factory() { user: &reader, story_id: another.story_id, book_id: Some(another.id) }).await?;
+    create!(Purchase::factory() {
+        user: &reader,
+        story_id: returned.story_id,
+        book_id: Some(returned.id),
+        refunded_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    // A chapter or a story that was bought is not a book.
+    create!(Purchase::factory() { user: &reader, story_id: never_bought.story_id }).await?;
+
+    app.get("/books")
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("books/Index")
+        .has_count("books", 2)
+        .equals("books.0.id", another.id)
+        .equals("books.0.title", "A book of tides")
+        .equals("books.1.id", book.id)
+        .equals("books.1.title", "The Lighthouse, part two")
+        .equals("books.1.story.title", "The Lighthouse")
+        .equals("books.1.story.slug", "the-lighthouse")
+        .equals("books.1.writer", "Ada Quill")
+        .equals("books.1.cover_url", json!(null));
+
+    let other = User::factory().create().await?;
+
+    app.get("/books")
+        .acting_as(&other)
+        .await
+        .assert_inertia()
+        .has_count("books", 0);
+    app.get("/books").await.assert_redirect_to("/login");
+
+    Ok(())
+}

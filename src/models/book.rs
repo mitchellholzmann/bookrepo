@@ -1,12 +1,12 @@
 use laravel::db::Builder;
 use laravel::http::Download;
-use laravel::model::{BelongsTo, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, Media, MediaLibrary, ModelRef};
 
 use crate::http::handlers::stories;
-use crate::models::{Chapter, Story};
+use crate::models::{Chapter, Purchase, Story};
 use crate::support::epub::{Epub, Section};
 
 /// An edition of a story, or of a part of it, that a writer sells as a file to keep.
@@ -36,6 +36,8 @@ pub struct Book {
     pub first_chapter: BelongsTo<Option<Chapter>>,
     #[belongs_to]
     pub last_chapter: BelongsTo<Option<Chapter>>,
+    #[has_many]
+    pub purchases: HasMany<Purchase>,
 }
 
 impl Book {

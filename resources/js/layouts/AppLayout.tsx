@@ -14,6 +14,7 @@ const guestLinks = [
 
 const readerLinks = [
     { href: '/following', label: 'Following' },
+    { href: '/books', label: 'Your books' },
     { href: '/support', label: 'Your support' },
 ];
 
