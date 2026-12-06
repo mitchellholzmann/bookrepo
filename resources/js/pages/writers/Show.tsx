@@ -4,6 +4,7 @@ import Avatar from '../../components/Avatar';
 import StoryList, { type StoryCard } from '../../components/StoryList';
 import AppLayout from '../../layouts/AppLayout';
 import { formatMoney } from '../../lib/money';
+import { formatPoints } from '../../lib/points';
 
 interface Props {
     writer: {
@@ -20,6 +21,8 @@ interface Props {
         description: string | null;
         price: number;
         currency: string;
+        /** What a member gets every month to put into the chapter goals of the writer. */
+        points: number;
     }[];
     /** The tier the reader has with this writer. */
     tier: string | null;
@@ -97,6 +100,7 @@ function Memberships({ tiers, ownTier, member }: Pick<Props, 'tiers' | 'member'>
                             <span className="font-medium">{tier.name}</span>
                             <span className="text-sm text-zinc-600">
                                 {formatMoney(tier.price, tier.currency)} per month
+                                {tier.points > 0 && `, with ${formatPoints(tier.points)} for chapter goals`}
                             </span>
                             {tier.description && (
                                 <span className="text-sm whitespace-pre-line text-zinc-600">{tier.description}</span>

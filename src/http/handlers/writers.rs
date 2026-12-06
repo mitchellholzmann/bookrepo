@@ -62,6 +62,7 @@ async fn tiers_for_sale(writer: &Writer, stripe: &Stripe) -> laravel::Result<Vec
                 "description": tier.description,
                 "price": tier.price,
                 "currency": tier.currency,
+                "points": tier.points,
             })
         })
         .collect())

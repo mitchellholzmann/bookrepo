@@ -20,6 +20,7 @@ async fn tier_and_reader() -> laravel::Result<(Writer, Tier, User)> {
         level: 2,
         price: Some(750),
         currency: Some("eur".to_string()),
+        points: 5_u32,
     })
     .await?;
     let reader = create!(User::factory() { name: "Ben Reader", email: "ben@example.com" }).await?;
@@ -73,7 +74,9 @@ async fn the_writer_page_lists_the_tiers_a_reader_can_become_a_member_of(app: Ap
         .has_count("tiers", 2)
         .equals("tiers.0.name", "Reader")
         .equals("tiers.0.price", 300)
+        .equals("tiers.0.points", 0)
         .equals("tiers.1.id", tier.id)
+        .equals("tiers.1.points", 5)
         .equals("tiers.1.currency", "eur")
         .equals("tier", json!(null));
     app.get("/writers/ada-quill")
@@ -124,6 +127,7 @@ async fn a_reader_starts_the_checkout_for_a_tier(app: Application) -> laravel::R
         .equals("tier.name", "Patron")
         .equals("tier.price", 750)
         .equals("tier.currency", "eur")
+        .equals("tier.points", 5)
         .equals("writer.slug", "ada-quill")
         .equals("stripe_key", "pk_test_example")
         .equals("client_secret", "cs_secret_example");

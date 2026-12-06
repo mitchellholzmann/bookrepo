@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import EmbeddedCheckout from '../../../components/EmbeddedCheckout';
 import AppLayout from '../../../layouts/AppLayout';
 import { formatMoney } from '../../../lib/money';
+import { formatPoints } from '../../../lib/points';
 
 interface Props {
     tier: {
@@ -10,6 +11,7 @@ interface Props {
         description: string | null;
         price: number;
         currency: string;
+        points: number;
     };
     writer: {
         pen_name: string;
@@ -36,6 +38,12 @@ export default function Create({ tier, writer, stripe_key: stripeKey, client_sec
                     The tier {tier.name} of {writer.pen_name}, for {formatMoney(tier.price, tier.currency)} per month.
                 </p>
                 {tier.description && <p className="whitespace-pre-line text-zinc-600">{tier.description}</p>}
+                {tier.points > 0 && (
+                    <p className="text-zinc-600">
+                        Every month you pay for brings you {formatPoints(tier.points)} to put into the chapter goals of{' '}
+                        {writer.pen_name}.
+                    </p>
+                )}
             </header>
             <EmbeddedCheckout stripeKey={stripeKey} clientSecret={clientSecret} />
         </AppLayout>

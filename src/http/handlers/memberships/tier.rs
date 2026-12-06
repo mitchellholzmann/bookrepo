@@ -47,6 +47,7 @@ pub async fn edit(
                         "description": tier.description,
                         "price": tier.price,
                         "currency": membership.currency,
+                        "points": tier.points,
                         "standing": standing(tier, &current, &membership),
                     })
                 })

@@ -63,6 +63,7 @@ pub async fn create(
                 "description": tier.description,
                 "price": price,
                 "currency": currency,
+                "points": tier.points,
             }),
             writer => json!({ "pen_name": writer.pen_name, "slug": writer.slug }),
             stripe_key => key,

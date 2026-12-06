@@ -39,6 +39,7 @@ async fn scene() -> laravel::Result<Scene> {
                 price: Some(price),
                 currency: Some("eur".to_string()),
                 stripe_product_id: Some(format!("prod_{}", name.to_lowercase())),
+                points: price / 150,
             })
             .await?,
         );
@@ -138,10 +139,12 @@ async fn a_member_sees_the_tiers_they_can_change_to(app: Application) -> laravel
         .equals("tiers.0.name", "Reader")
         .equals("tiers.0.standing", "lower")
         .equals("tiers.0.price", 300)
+        .equals("tiers.0.points", 2)
         .equals("tiers.1.standing", "current")
         .equals("tiers.2.id", scene.friend.id)
         .equals("tiers.2.standing", "higher")
-        .equals("tiers.2.currency", "eur");
+        .equals("tiers.2.currency", "eur")
+        .equals("tiers.2.points", 10);
 
     app.get("/support")
         .acting_as(&scene.ben)

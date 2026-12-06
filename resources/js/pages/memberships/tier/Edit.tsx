@@ -4,6 +4,7 @@ import { useState } from 'react';
 import AppLayout from '../../../layouts/AppLayout';
 import { formatDate } from '../../../lib/dates';
 import { formatMoney } from '../../../lib/money';
+import { formatPoints } from '../../../lib/points';
 
 interface Tier {
     id: number;
@@ -11,6 +12,7 @@ interface Tier {
     description: string | null;
     price: number | null;
     currency: string;
+    points: number;
     /** The tier the reader has, the lower one they go to later, or one above or below theirs. */
     standing: 'current' | 'next' | 'higher' | 'lower';
 }
@@ -109,6 +111,7 @@ export default function Edit({ membership, writer, tiers }: Props) {
                             {tier.price !== null && tier.standing !== 'current' && (
                                 <span className="text-sm text-zinc-600">
                                     {formatMoney(tier.price, tier.currency)} per month
+                                    {tier.points > 0 && `, with ${formatPoints(tier.points)} for chapter goals`}
                                 </span>
                             )}
                             {tier.description && (
