@@ -10,6 +10,8 @@ use crate::config::payments::Payments;
 use crate::models::{Book, Chapter, Story, StoryPolicy, User};
 use crate::support::money;
 
+pub mod cover;
+
 #[laravel::input]
 #[validate(authorize(StoryPolicy::update, route("story")))]
 pub struct WriteBook {

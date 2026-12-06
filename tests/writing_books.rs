@@ -1,5 +1,7 @@
 use app::models::{Book, Chapter, Role, Story, User, Writer};
+use laravel::http::client::Attachment;
 use laravel::model::create;
+use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::json;
 use spatie_permission::HasRoles;
@@ -439,6 +441,128 @@ async fn readers_cannot_make_books(app: Application) -> laravel::Result<()> {
     app.get(&books).await.assert_redirect_to("/login");
 
     app.assert_database_empty("books").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_gives_a_book_a_cover_of_its_own(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+    let books = format!("/writing/stories/{}/books", story.id);
+
+    app.post(format!("{books}/{}/cover", book.id))
+        .acting_as(&user)
+        .attach("cover", Attachment::fake_image("front.png", 1000, 1000))
+        .await
+        .assert_redirect_to(format!("{books}/{}/edit", book.id))
+        .assert_session_has("status", "The cover is saved.");
+
+    let url = book.cover_url().await?.expect("the book has a cover");
+
+    assert!(url.contains("/storage/"), "{url} is not on the public disk");
+    assert!(url.ends_with(".jpg"), "{url} is not the upright version");
+    assert_eq!(story.cover_url().await?, None);
+
+    app.get(format!("{books}/{}/edit", book.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("book.cover_url", url.as_str());
+    app.get(&books)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("books.0.cover_url", url.as_str());
+
+    app.delete(format!("{books}/{}/cover", book.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("{books}/{}/edit", book.id))
+        .assert_session_has("status", "The cover is removed.");
+
+    app.assert_database_empty("media").await;
+    assert_eq!(book.cover_url().await?, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_cover_of_a_book_must_be_a_jpeg_or_png_image(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+    let book = create!(Book::factory() { story: &story }).await?;
+
+    app.post(format!("/writing/stories/{}/books/{}/cover", story.id, book.id))
+        .acting_as(&user)
+        .attach("cover", Attachment::from_data("not an image", "front.png"))
+        .await
+        .assert_invalid(&["cover"]);
+
+    app.assert_database_empty("media").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_writer_of_a_story_changes_the_covers_of_its_books(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+    let book = Book::factory().create().await?;
+    let theirs = format!("/writing/stories/{}/books/{}/cover", book.story_id, book.id);
+    let misplaced = format!("/writing/stories/{}/books/{}/cover", story.id, book.id);
+
+    app.post(&theirs)
+        .acting_as(&user)
+        .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_forbidden();
+    app.delete(&theirs).acting_as(&user).await.assert_forbidden();
+    app.post(&misplaced)
+        .acting_as(&user)
+        .attach("cover", Attachment::fake_image("front.png", 600, 900))
+        .await
+        .assert_not_found();
+
+    app.assert_database_empty("media").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_cover_of_a_book_goes_away_with_the_book_or_its_story(app: Application) -> laravel::Result<()> {
+    storage::fake("public")?;
+    let (user, story) = story().await?;
+    let books = format!("/writing/stories/{}/books", story.id);
+
+    for _ in 0..2 {
+        let book = create!(Book::factory() { story: &story }).await?;
+
+        app.post(format!("{books}/{}/cover", book.id))
+            .acting_as(&user)
+            .attach("cover", Attachment::fake_image("front.png", 600, 900))
+            .await
+            .assert_redirect();
+    }
+
+    app.assert_database_count("media", 2).await;
+
+    let book = Book::query().first_or_fail().await?;
+
+    app.delete(format!("{books}/{}", book.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.assert_database_count("media", 1).await;
+
+    app.delete(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.assert_database_empty("media").await;
 
     Ok(())
 }
