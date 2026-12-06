@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
-use crate::http::handlers::writing::stories;
+use crate::http::handlers::writing::{posts, stories};
 use crate::http::handlers::{
     about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, writer_profile,
     writers,
@@ -56,6 +56,7 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/writing").group(|route| {
                 resource!(stories);
+                resource!(posts);
                 resource!(stories::chapters).scope_bindings();
                 resource!(stories::chapter_order).single();
                 resource!(stories::cover).single();

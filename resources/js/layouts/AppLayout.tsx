@@ -13,6 +13,7 @@ const guestLinks = [
 
 const writerLinks = [
     { href: '/writing/stories', label: 'Stories' },
+    { href: '/writing/posts', label: 'Blog' },
     { href: '/writer-profile/edit', label: 'Writer profile' },
 ];
 
