@@ -1,4 +1,5 @@
 mod chapter;
+mod post;
 mod publish_state;
 mod role;
 mod site_settings;
@@ -7,6 +8,7 @@ mod user;
 mod writer;
 
 pub use chapter::{Chapter, ChapterFactory};
+pub use post::{Post, PostFactory, PostPolicy};
 pub use publish_state::PublishState;
 pub use role::Role;
 pub use site_settings::SiteSettings;

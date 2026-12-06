@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Story, User};
+use crate::models::{Post, Story, User};
 
 #[model(hooks)]
 pub struct Writer {
@@ -19,6 +19,8 @@ pub struct Writer {
     pub user: BelongsTo<User>,
     #[has_many]
     pub stories: HasMany<Story>,
+    #[has_many]
+    pub posts: HasMany<Post>,
 }
 
 impl Writer {
