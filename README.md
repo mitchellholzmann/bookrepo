@@ -44,13 +44,14 @@ What works today:
 - Blog posts that are kept for readers with a tier
 - A queue of chapter goals that a writer sets up for a story, each with an amount and a smallest contribution
 - Contributions: anyone can give to the first goal of a story that is not reached yet, with or without an account. What comes in above the amount of a goal goes to the next one, and a contribution that is refunded no longer counts
+- A goal that is reached shows on the page of the story as in progress until its chapter is out. The writer says which chapter came from it, and that chapter thanks the readers who gave, unless they gave without a name
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- The rest of the chapter goals: showing a reached goal with its chapter, naming the readers who gave, and cancelling a goal with the money back
+- Cancelling a chapter goal, with the money back to the readers who gave
 - Finished stories as EPUB books
 - Importing from Word
 - Linking a membership on Patreon or a similar platform to an account here
