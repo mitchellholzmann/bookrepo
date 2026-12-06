@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe or give a writer money once. Buying a single chapter or story is not built yet.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe, give a writer money once, or buy a closed chapter or a whole story.
 
 What works today:
 
@@ -35,6 +35,7 @@ What works today:
 - A page where a writer reads the donations they received and the messages that came with them, and an email to the writer when a donation comes in
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
+- Buying without a tier: a writer sets a price for one closed chapter and one for the whole story, and a reader who pays through Stripe reads it for good
 - Blog posts that are kept for readers with a tier
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
@@ -42,7 +43,6 @@ What works today:
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books
 - Importing from Word
