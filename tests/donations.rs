@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::jobs::RecordDonation;
+use app::jobs::RecordPaidCheckout;
 use app::mail::PaymentReceipt;
 use app::models::{Donation, Payment, User, Writer};
 use laravel::http::Method;
@@ -79,7 +79,7 @@ fn stripe_starting_a_checkout() -> HttpFake {
 async fn report(app: &Application, kind: &str, checkout: Value) {
     let moment = laravel::now().timestamp().to_string();
 
-    app.job(RecordDonation {
+    app.job(RecordPaidCheckout {
         webhook_call: WebhookCall {
             id: 1,
             name: "stripe".into(),

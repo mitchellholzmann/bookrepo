@@ -1,7 +1,7 @@
-mod donations;
+mod checkouts;
 mod memberships;
 mod payments;
 
-pub use donations::RecordDonation;
+pub use checkouts::RecordPaidCheckout;
 pub use memberships::SyncMembership;
 pub use payments::RecordPayment;

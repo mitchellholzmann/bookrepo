@@ -5,6 +5,7 @@ import FollowButton from '../../components/FollowButton';
 import AppLayout from '../../layouts/AppLayout';
 import { formatDate } from '../../lib/dates';
 import { lockNote, type Lock } from '../../lib/locks';
+import { formatMoney } from '../../lib/money';
 import { storyStatusLabels, type StoryStatus } from '../../lib/storyStatus';
 
 interface Props {
@@ -26,9 +27,13 @@ interface Props {
         lock: Lock | null;
     }[];
     following: boolean | null;
+    /** The reader paid for the whole story. */
+    bought: boolean;
+    /** What the whole story costs, when it is sold and the reader does not have it yet. */
+    offer: { price: number; currency: string } | null;
 }
 
-export default function Show({ story, writer, chapters, following }: Props) {
+export default function Show({ story, writer, chapters, following, bought, offer }: Props) {
     return (
         <AppLayout>
             <div className="flex items-start gap-6">
@@ -61,6 +66,22 @@ export default function Show({ story, writer, chapters, following }: Props) {
                 <h2 id="chapters-heading" className="text-lg font-semibold tracking-tight">
                     Chapters
                 </h2>
+                {bought && (
+                    <p className="text-sm text-zinc-600">
+                        You bought this story. Every chapter opens to you as soon as it is out.
+                    </p>
+                )}
+                {offer && (
+                    <p className="text-sm text-zinc-600">
+                        Pay once and read every chapter as soon as it is out, also the ones that are still to come.{' '}
+                        <Link
+                            href={`/stories/${story.slug}/purchase/create`}
+                            className="font-medium text-zinc-900 underline underline-offset-4"
+                        >
+                            Buy the whole story for {formatMoney(offer.price, offer.currency)}
+                        </Link>
+                    </p>
+                )}
                 <ol className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
                     {chapters.map((chapter, index) => (
                         <li key={chapter.id} className="flex items-baseline gap-4 px-4 py-3">

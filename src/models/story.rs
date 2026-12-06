@@ -117,6 +117,17 @@ impl Story {
         Ok(locks)
     }
 
+    /// What a reader pays once for a closed chapter, when chapters are sold.
+    /// A story that is open to everyone has nothing to sell.
+    pub fn price_of_chapter(&self) -> Option<u32> {
+        self.chapter_price.filter(|_| self.release_mode != ReleaseMode::Open)
+    }
+
+    /// What a reader pays once for the whole story, when it is sold.
+    pub fn price_of_story(&self) -> Option<u32> {
+        self.story_price.filter(|_| self.release_mode != ReleaseMode::Open)
+    }
+
     /// Readers without a tier.
     pub fn everyone(&self) -> Audience {
         Audience::Readers {

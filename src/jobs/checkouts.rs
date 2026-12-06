@@ -1,17 +1,17 @@
 use laravel::queue::{Queueable, job};
 use spatie_laravel_stripe_webhooks::webhook_client::WebhookCall;
 
-use crate::models::Donation;
+use crate::models::{Donation, Purchase};
 use crate::support::stripe::CheckoutSession;
 
 /// Stripe reports that a checkout is finished, or that the money of one has come in.
 #[derive(Queueable)]
-pub struct RecordDonation {
+pub struct RecordPaidCheckout {
     pub webhook_call: WebhookCall,
 }
 
 #[job]
-impl RecordDonation {
+impl RecordPaidCheckout {
     async fn handle(self) -> laravel::Result<()> {
         let checkout = &self.webhook_call.payload["data"]["object"];
 
@@ -20,6 +20,10 @@ impl RecordDonation {
             return Ok(());
         }
 
-        Donation::record(&serde_json::from_value::<CheckoutSession>(checkout.clone())?).await
+        let checkout: CheckoutSession = serde_json::from_value(checkout.clone())?;
+
+        // Each of these leaves a checkout alone that is not its own.
+        Donation::record(&checkout).await?;
+        Purchase::record(&checkout).await
     }
 }

@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import ChapterNav, { type Neighbour } from '../../../components/ChapterNav';
 import AppLayout from '../../../layouts/AppLayout';
 import { lockSentence, type Lock } from '../../../lib/locks';
+import { formatMoney } from '../../../lib/money';
 
 interface Props {
     story: {
@@ -10,17 +11,24 @@ interface Props {
         slug: string;
     };
     chapter: {
+        id: number;
         number: number;
         title: string;
         preview: string;
     };
     lock: Lock;
     open_to: string | null;
+    /** What a reader can pay once to read on, in cents. Empty for what is not sold. */
+    offers: {
+        chapter: number | null;
+        story: number | null;
+        currency: string;
+    };
     previous: Neighbour | null;
     next: Neighbour | null;
 }
 
-export default function Locked({ story, chapter, lock, open_to: openTo, previous, next }: Props) {
+export default function Locked({ story, chapter, lock, open_to: openTo, offers, previous, next }: Props) {
     const { auth } = usePage().props;
 
     return (
@@ -55,6 +63,26 @@ export default function Locked({ story, chapter, lock, open_to: openTo, previous
                     <p className="text-zinc-700">{lockSentence(lock)}</p>
                     {openTo && !('tier' in lock) && (
                         <p className="text-zinc-700">Readers with the tier {openTo} can read it now.</p>
+                    )}
+                    {(offers.chapter !== null || offers.story !== null) && (
+                        <div className="my-2 flex flex-wrap items-center gap-x-6 gap-y-3">
+                            {offers.chapter !== null && (
+                                <Link
+                                    href={`/stories/${story.slug}/chapters/${chapter.id}/purchase/create`}
+                                    className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                                >
+                                    Buy this chapter for {formatMoney(offers.chapter, offers.currency)}
+                                </Link>
+                            )}
+                            {offers.story !== null && (
+                                <Link
+                                    href={`/stories/${story.slug}/purchase/create`}
+                                    className="text-sm font-medium text-zinc-900 underline underline-offset-4"
+                                >
+                                    Buy the whole story for {formatMoney(offers.story, offers.currency)}
+                                </Link>
+                            )}
+                        </div>
                     )}
                     {!auth.user && (
                         <p className="text-zinc-700">

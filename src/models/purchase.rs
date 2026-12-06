@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Chapter, Story, User};
+use crate::models::{Chapter, Payment, Story, User};
+use crate::support::stripe::CheckoutSession;
 
 /// A chapter or a whole story that a reader paid for once and reads for good.
 /// What was paid is kept as the payment of the purchase.
@@ -38,6 +39,85 @@ impl Purchase {
             story: purchases.iter().any(|purchase| purchase.chapter_id.is_none()),
             chapters: purchases.iter().filter_map(|purchase| purchase.chapter_id).collect(),
         })
+    }
+}
+
+impl Purchase {
+    /// Whether a checkout at Stripe is the one of this reader for this story, or for this chapter of it.
+    pub fn is_checkout_of(checkout: &CheckoutSession, reader: &User, story: &Story, chapter: Option<&Chapter>) -> bool {
+        let details = &checkout.metadata;
+
+        checkout.mode == "payment"
+            && details.purpose.as_deref() == Some("purchase")
+            && details.user_id == Some(reader.id.to_string())
+            && details.story_id == Some(story.id.to_string())
+            && details.chapter_id == chapter.map(|chapter| chapter.id.to_string())
+    }
+
+    /// Writes down a purchase from a checkout that Stripe reports as paid, with its payment.
+    /// Does nothing for a checkout that is not a paid purchase, and nothing the second time.
+    pub async fn record(checkout: &CheckoutSession) -> laravel::Result<()> {
+        let details = &checkout.metadata;
+        let id = |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<u64>().ok());
+
+        if checkout.mode != "payment"
+            || details.purpose.as_deref() != Some("purchase")
+            || checkout.payment_status.as_deref() != Some("paid")
+        {
+            return Ok(());
+        }
+        let (Some(user_id), Some(story_id), Some(amount), Some(currency)) = (
+            id(&details.user_id),
+            id(&details.story_id),
+            checkout.amount_total,
+            &checkout.currency,
+        ) else {
+            return Ok(());
+        };
+        let (Some(buyer), Some(story)) = (User::find(user_id).await?, Story::find(story_id).await?) else {
+            return Ok(());
+        };
+        let chapter_id = match &details.chapter_id {
+            None => None,
+            Some(_) => {
+                let chapter = match id(&details.chapter_id) {
+                    Some(chapter_id) => story.chapters().find(chapter_id).await?,
+                    None => None,
+                };
+                let Some(chapter) = chapter else {
+                    return Ok(());
+                };
+
+                Some(chapter.id)
+            }
+        };
+
+        let purchase = Self::first_or_create(
+            Self::stripe_checkout_session_id.eq(&checkout.id),
+            create!(Purchase {
+                user_id: buyer.id,
+                story_id: story.id,
+                chapter_id: chapter_id,
+                ..
+            }),
+        )
+        .await?;
+
+        Payment::first_or_create(
+            Payment::purchase_id.eq(purchase.id),
+            create!(Payment {
+                user_id: Some(buyer.id),
+                writer_id: story.writer_id,
+                amount: amount,
+                currency: currency,
+                stripe_payment_intent_id: checkout.payment_intent.clone(),
+                paid_at: laravel::now().timestamp(),
+                ..
+            }),
+        )
+        .await?;
+
+        Ok(())
     }
 }
 

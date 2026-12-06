@@ -8,7 +8,7 @@ use spatie_medialibrary::MediaLibrary;
 use crate::config::mail::Smtp;
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::jobs::{RecordDonation, RecordPayment, SyncMembership};
+use crate::jobs::{RecordPaidCheckout, RecordPayment, SyncMembership};
 use crate::mail::smtp::SmtpTransport;
 use crate::models::{Story, User, Writer};
 use crate::routes;
@@ -31,7 +31,7 @@ pub fn configure() -> ApplicationBuilder {
             config.section_mut::<spatie_medialibrary::Config>().queue_name = "default".into();
 
             let sync_membership = || QueuedJob::new(|webhook_call| SyncMembership { webhook_call });
-            let record_donation = || QueuedJob::new(|webhook_call| RecordDonation { webhook_call });
+            let record_paid_checkout = || QueuedJob::new(|webhook_call| RecordPaidCheckout { webhook_call });
             config.section_mut::<spatie_laravel_stripe_webhooks::Config>().jobs = ProcessStripeWebhookJob::default()
                 .job("customer.subscription.created", sync_membership())
                 .job("customer.subscription.updated", sync_membership())
@@ -40,9 +40,9 @@ pub fn configure() -> ApplicationBuilder {
                     "invoice.paid",
                     QueuedJob::new(|webhook_call| RecordPayment { webhook_call }),
                 )
-                .job("checkout.session.completed", record_donation())
+                .job("checkout.session.completed", record_paid_checkout())
                 // A payment through a bank can take days. Stripe reports this once the money is in.
-                .job("checkout.session.async_payment_succeeded", record_donation());
+                .job("checkout.session.async_payment_succeeded", record_paid_checkout());
         })
         .with_services(|app| {
             app.singleton(async |app| {

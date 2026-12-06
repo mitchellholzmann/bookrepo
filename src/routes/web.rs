@@ -72,6 +72,21 @@ pub fn routes(route: &mut Router) {
         route.post("/stories/{story:slug}/follow", stories::follow::store);
         route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
 
+        route.get("/stories/{story:slug}/purchase/create", stories::purchase::create);
+        route.get("/stories/{story:slug}/purchase", stories::purchase::show);
+        route
+            .get(
+                "/stories/{story:slug}/chapters/{chapter}/purchase/create",
+                stories::chapters::purchase::create,
+            )
+            .scope_bindings();
+        route
+            .get(
+                "/stories/{story:slug}/chapters/{chapter}/purchase",
+                stories::chapters::purchase::show,
+            )
+            .scope_bindings();
+
         route.get("/tiers/{tier}/membership/create", tiers::membership::create);
         route.get("/tiers/{tier}/membership", tiers::membership::show);
         route.get("/support", support::index);

@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::config::services::Stripe;
-use crate::models::{Tier, User, Writer};
+use crate::models::{Chapter, Story, Tier, User, Writer};
 
 /// The version of Stripe's API that these calls were written against.
 const VERSION: &str = "2026-11-18.endive";
@@ -51,12 +51,15 @@ pub struct CustomerDetails {
     pub email: Option<String>,
 }
 
-/// What this site wrote on the checkout of a donation.
+/// What this site wrote on the checkout of something that is paid once.
 #[derive(Default, Deserialize)]
 pub struct CheckoutMetadata {
-    /// `donation` for a donation. Other checkouts leave it out.
+    /// `donation` for a donation and `purchase` for a chapter or a story. Other checkouts leave it out.
     pub purpose: Option<String>,
     pub writer_id: Option<String>,
+    pub story_id: Option<String>,
+    /// Left out when a whole story is bought.
+    pub chapter_id: Option<String>,
     /// Left out for someone who was not logged in.
     pub user_id: Option<String>,
     pub name: Option<String>,
@@ -69,6 +72,17 @@ pub struct NewDonation<'a> {
     pub giver: Option<&'a User>,
     pub name: Option<&'a str>,
     pub message: Option<&'a str>,
+    pub amount: u32,
+    pub currency: &'a str,
+    pub return_url: &'a str,
+}
+
+/// A chapter or a whole story that a reader is about to pay for.
+pub struct NewPurchase<'a> {
+    pub buyer: &'a User,
+    pub story: &'a Story,
+    /// Empty when the whole story is bought.
+    pub chapter: Option<&'a Chapter>,
     pub amount: u32,
     pub currency: &'a str,
     pub return_url: &'a str,
@@ -548,33 +562,19 @@ pub async fn invoice(id: &str) -> laravel::Result<Option<Invoice>> {
 /// Starts a checkout that is shown inside a page of the site, for a donation that is paid once.
 /// Who gives, to whom and with which message is written on the checkout, so nothing is kept here until it is paid.
 pub async fn start_donation_checkout(donation: &NewDonation<'_>) -> laravel::Result<CheckoutSession> {
-    let mut form: Form = vec![
-        ("mode", "payment".to_string()),
-        ("ui_mode", "embedded_page".to_string()),
-        ("submit_type", "donate".to_string()),
-        ("return_url", donation.return_url.to_string()),
-        // The reader pays the amount they chose, in the currency of the site.
-        ("adaptive_pricing[enabled]", "false".to_string()),
-        ("line_items[0][quantity]", "1".to_string()),
-        ("line_items[0][price_data][currency]", donation.currency.to_string()),
-        ("line_items[0][price_data][unit_amount]", donation.amount.to_string()),
-        (
-            "line_items[0][price_data][product_data][name]",
-            format!("Donation to {}", donation.writer.pen_name),
-        ),
-        ("metadata[purpose]", "donation".to_string()),
-        ("metadata[writer_id]", donation.writer.id.to_string()),
-    ];
+    let mut form = one_payment(
+        format!("Donation to {}", donation.writer.pen_name),
+        donation.amount,
+        donation.currency,
+        donation.return_url,
+        // Stripe asks someone who is not logged in for their email address.
+        donation.giver,
+    );
 
-    // Stripe asks someone who is not logged in for their email address.
-    if let Some(giver) = donation.giver {
-        form.push(("metadata[user_id]", giver.id.to_string()));
+    form.push(("submit_type", "donate".to_string()));
+    form.push(("metadata[purpose]", "donation".to_string()));
+    form.push(("metadata[writer_id]", donation.writer.id.to_string()));
 
-        match &giver.stripe_customer_id {
-            Some(customer) => form.push(("customer", customer.clone())),
-            None => form.push(("customer_email", giver.email.clone())),
-        }
-    }
     if let Some(name) = donation.name {
         form.push(("metadata[name]", name.to_string()));
     }
@@ -582,6 +582,60 @@ pub async fn start_donation_checkout(donation: &NewDonation<'_>) -> laravel::Res
         form.push(("metadata[message]", message.to_string()));
     }
 
+    start_checkout(form).await
+}
+
+/// Starts a checkout, shown inside a page of the site, for a chapter or a whole story that is paid once.
+pub async fn start_purchase_checkout(purchase: &NewPurchase<'_>) -> laravel::Result<CheckoutSession> {
+    let name = match purchase.chapter {
+        Some(chapter) => format!("{}: {}", purchase.story.title, chapter.title),
+        None => format!("{}, every chapter", purchase.story.title),
+    };
+    let mut form = one_payment(
+        name,
+        purchase.amount,
+        purchase.currency,
+        purchase.return_url,
+        Some(purchase.buyer),
+    );
+
+    form.push(("metadata[purpose]", "purchase".to_string()));
+    form.push(("metadata[story_id]", purchase.story.id.to_string()));
+
+    if let Some(chapter) = purchase.chapter {
+        form.push(("metadata[chapter_id]", chapter.id.to_string()));
+    }
+
+    start_checkout(form).await
+}
+
+/// What Stripe needs to know about a checkout for one thing that is paid once.
+fn one_payment(name: String, amount: u32, currency: &str, return_url: &str, payer: Option<&User>) -> Form {
+    let mut form: Form = vec![
+        ("mode", "payment".to_string()),
+        ("ui_mode", "embedded_page".to_string()),
+        ("return_url", return_url.to_string()),
+        // The amount is paid as it is shown on the site, in the currency of the site.
+        ("adaptive_pricing[enabled]", "false".to_string()),
+        ("line_items[0][quantity]", "1".to_string()),
+        ("line_items[0][price_data][currency]", currency.to_string()),
+        ("line_items[0][price_data][unit_amount]", amount.to_string()),
+        ("line_items[0][price_data][product_data][name]", name),
+    ];
+
+    if let Some(payer) = payer {
+        form.push(("metadata[user_id]", payer.id.to_string()));
+
+        match &payer.stripe_customer_id {
+            Some(customer) => form.push(("customer", customer.clone())),
+            None => form.push(("customer_email", payer.email.clone())),
+        }
+    }
+
+    form
+}
+
+async fn start_checkout(form: Form) -> laravel::Result<CheckoutSession> {
     let checkout = api()?
         .post("/checkout/sessions")
         .form(form)
