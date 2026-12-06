@@ -4,13 +4,19 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
+use crate::config::payments::Payments;
 use crate::config::services::Stripe;
 use crate::http::handlers::stories;
 use crate::models::{Tier, User, Writer};
 
 pub mod donations;
 
-pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    stripe: Section<Stripe>,
+    payments: Section<Payments>,
+    writer: Writer,
+) -> laravel::Result<Page> {
     let reader = auth.user().await?;
     let (tier, member) = match &reader {
         Some(reader) => (
@@ -32,6 +38,7 @@ pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> 
                 "avatar_url": writer.avatar_url().await?,
             }),
             stories => stories::cards(&writer).await?,
+            books => stories::books::cards_of(&writer, &stripe, &payments).await?,
             tiers => tiers_for_sale(&writer, &stripe).await?,
             tier => tier.map(|tier| tier.name),
             member,

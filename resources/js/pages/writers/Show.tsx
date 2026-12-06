@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import Avatar from '../../components/Avatar';
+import BookList, { type BookCard } from '../../components/BookList';
 import StoryList, { type StoryCard } from '../../components/StoryList';
 import AppLayout from '../../layouts/AppLayout';
 import { formatMoney } from '../../lib/money';
@@ -14,6 +15,8 @@ interface Props {
         avatar_url: string | null;
     };
     stories: StoryCard[];
+    /** The books of the writer that readers can buy. */
+    books: BookCard[];
     /** The tiers a reader can become a member of, from the lowest to the highest. */
     tiers: {
         id: number;
@@ -32,7 +35,7 @@ interface Props {
     donations: boolean;
 }
 
-export default function Show({ writer, stories, tiers, tier: ownTier, member, donations }: Props) {
+export default function Show({ writer, stories, books, tiers, tier: ownTier, member, donations }: Props) {
     return (
         <AppLayout>
             <div className="flex items-center gap-6">
@@ -50,6 +53,17 @@ export default function Show({ writer, stories, tiers, tier: ownTier, member, do
                         Stories
                     </h2>
                     <StoryList stories={stories} />
+                </section>
+            )}
+            {books.length > 0 && (
+                <section aria-labelledby="books-heading" className="flex flex-col gap-4">
+                    <h2 id="books-heading" className="text-lg font-semibold tracking-tight">
+                        Books
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        Stories as EPUB files for an e-reader or a reading app, to buy once and keep.
+                    </p>
+                    <BookList books={books} withStory />
                 </section>
             )}
             {(tiers.length > 0 || donations) && (

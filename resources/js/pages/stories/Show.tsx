@@ -1,5 +1,6 @@
 import { Link, usePoll } from '@inertiajs/react';
 
+import BookList, { type BookCard } from '../../components/BookList';
 import Cover from '../../components/Cover';
 import FollowButton from '../../components/FollowButton';
 import GoalProgress from '../../components/GoalProgress';
@@ -32,6 +33,8 @@ interface Props {
     bought: boolean;
     /** What the whole story costs, when it is sold and the reader does not have it yet. */
     offer: { price: number; currency: string } | null;
+    /** The books of the story that readers can buy. */
+    books: BookCard[];
     /** The chapter goal readers can give to now, when there is one. */
     goal: {
         title: string;
@@ -53,6 +56,7 @@ export default function Show({
     following,
     bought,
     offer,
+    books,
     goal,
     points,
     awaited_goals,
@@ -193,6 +197,17 @@ export default function Show({
                     ))}
                 </ol>
             </section>
+            {books.length > 0 && (
+                <section aria-labelledby="books-heading" className="flex flex-col gap-4">
+                    <h2 id="books-heading" className="text-lg font-semibold tracking-tight">
+                        As a book
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        This story as an EPUB file for an e-reader or a reading app, to buy once and keep.
+                    </p>
+                    <BookList books={books} />
+                </section>
+            )}
         </AppLayout>
     );
 }

@@ -104,6 +104,7 @@ pub async fn show(
             goal,
             points,
             awaited_goals => story.awaited_goals().await?,
+            books => books::cards_for(&story, &config, &payments).await?,
         },
     ))
 }

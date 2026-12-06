@@ -8,7 +8,52 @@ use spatie_permission::HasRoles;
 
 use crate::config::payments::Payments;
 use crate::config::services::Stripe;
-use crate::models::{Book, Chapter, Role, Story, StoryPolicy, User};
+use crate::models::{Book, Chapter, Role, Story, StoryPolicy, User, Writer};
+
+/// The books of a writer that readers can buy, as shown in a list on a public page.
+/// None while the site takes no payments.
+pub async fn cards_of(writer: &Writer, stripe: &Stripe, payments: &Payments) -> laravel::Result<Vec<Value>> {
+    let books = Book::query()
+        .has_where(Book::story, Story::writer_id.eq(writer.id))
+        .with(Book::story)
+        .order_by(Book::id);
+
+    cards(books.get().await?, stripe, payments).await
+}
+
+/// The books of a story that readers can buy, as shown in a list on a public page.
+pub async fn cards_for(story: &Story, stripe: &Stripe, payments: &Payments) -> laravel::Result<Vec<Value>> {
+    let books = story.books().with(Book::story).order_by(Book::id);
+
+    cards(books.get().await?, stripe, payments).await
+}
+
+async fn cards(books: Vec<Book>, stripe: &Stripe, payments: &Payments) -> laravel::Result<Vec<Value>> {
+    let mut cards = Vec::new();
+    let currency = payments.currency();
+
+    if !stripe.is_set() {
+        return Ok(cards);
+    }
+
+    for book in books {
+        let chapters = book.chapters_out().await?.count().await?;
+
+        if book.on_sale && chapters > 0 {
+            cards.push(json!({
+                "id": book.id,
+                "title": book.title,
+                "price": book.price,
+                "currency": currency,
+                "cover_url": book.cover_url_with(&book.story).await?,
+                "story": json!({ "title": book.story.title, "slug": book.story.slug }),
+                "chapters": chapters,
+            }));
+        }
+    }
+
+    Ok(cards)
+}
 
 /// The page of a book. Readers see a book that can be bought. Its writer also sees it before that.
 pub async fn show(

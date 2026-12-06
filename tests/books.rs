@@ -190,3 +190,93 @@ async fn a_book_is_only_found_with_its_own_story(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test(app = taking_payments)]
+async fn the_page_of_a_story_lists_its_books_that_can_be_bought(app: Application) -> laravel::Result<()> {
+    let (_, story, chapters) = story().await?;
+    let whole = create!(Book::factory() {
+        story: &story,
+        title: "The Lighthouse",
+        price: 900_u32,
+        on_sale: true,
+    })
+    .await?;
+    create!(Book::factory() {
+        story: &story,
+        title: "The Lighthouse, part one",
+        last_chapter_id: Some(chapters[0].id),
+        on_sale: true,
+    })
+    .await?;
+    create!(Book::factory() { story: &story, title: "Not on sale" }).await?;
+    create!(Book::factory() {
+        story: &story,
+        title: "Nothing out",
+        first_chapter_id: Some(chapters[3].id),
+        on_sale: true,
+    })
+    .await?;
+    create!(Book::factory() { on_sale: true }).await?;
+
+    app.get("/stories/the-lighthouse")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("books", 2)
+        .equals("books.0.id", whole.id)
+        .equals("books.0.title", "The Lighthouse")
+        .equals("books.0.price", 900)
+        .equals("books.0.currency", "eur")
+        .equals("books.0.cover_url", json!(null))
+        .equals("books.0.story.slug", "the-lighthouse")
+        .equals("books.0.chapters", 3)
+        .equals("books.1.title", "The Lighthouse, part one")
+        .equals("books.1.chapters", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn books_are_not_listed_while_the_site_takes_no_payments(app: Application) -> laravel::Result<()> {
+    let (user, story, _) = story().await?;
+    let writer = user.writer().first_or_fail().await?;
+    create!(Book::factory() { story: &story, on_sale: true }).await?;
+
+    app.get("/stories/the-lighthouse")
+        .await
+        .assert_inertia()
+        .has_count("books", 0);
+    app.get(format!("/writers/{}", writer.slug.unwrap_or_default()))
+        .await
+        .assert_inertia()
+        .has_count("books", 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn the_page_of_a_writer_lists_the_books_of_all_their_stories(app: Application) -> laravel::Result<()> {
+    let (user, story, _) = story().await?;
+    let writer = user.writer().first_or_fail().await?;
+    let second = create!(Story::factory() { writer: &writer, title: "The Harbour" }).await?;
+    create!(Chapter::factory() { story: &second, published_at: Some(laravel::now().timestamp()) }).await?;
+    create!(Book::factory() { story: &story, title: "The Lighthouse", on_sale: true }).await?;
+    create!(Book::factory() { story: &second, title: "The Harbour", on_sale: true }).await?;
+    create!(Book::factory() { story: &second, title: "Not on sale" }).await?;
+    let theirs = create!(Story::factory() { title: "Of someone else" }).await?;
+    create!(Chapter::factory() { story: &theirs, published_at: Some(laravel::now().timestamp()) }).await?;
+    create!(Book::factory() { story: &theirs, on_sale: true }).await?;
+
+    app.get(format!("/writers/{}", writer.slug.unwrap_or_default()))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("books", 2)
+        .equals("books.0.title", "The Lighthouse")
+        .equals("books.0.story.title", "The Lighthouse")
+        .equals("books.1.title", "The Harbour")
+        .equals("books.1.story.title", "The Harbour")
+        .equals("books.1.story.slug", "the-harbour");
+
+    Ok(())
+}
