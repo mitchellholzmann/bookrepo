@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
@@ -31,15 +31,35 @@ pub struct Purchase {
 impl Purchase {
     /// What a reader bought of a story.
     pub async fn of(reader: &User, story: &Story) -> laravel::Result<Bought> {
+        let mut bought = Self::of_readers([reader.id], story).await?;
+
+        Ok(bought.remove(&reader.id).unwrap_or_default())
+    }
+
+    /// What each of these readers bought of a story. A reader who bought nothing is left out.
+    pub async fn of_readers(
+        readers: impl IntoIterator<Item = u64>,
+        story: &Story,
+    ) -> laravel::Result<HashMap<u64, Bought>> {
         let purchases = Self::query()
-            .filter(Self::user_id.eq(reader.id) & Self::story_id.eq(story.id))
+            .filter(Self::story_id.eq(story.id))
+            .filter(Self::user_id.is_in(readers))
             .get()
             .await?;
+        let mut bought: HashMap<u64, Bought> = HashMap::new();
 
-        Ok(Bought {
-            story: purchases.iter().any(|purchase| purchase.chapter_id.is_none()),
-            chapters: purchases.iter().filter_map(|purchase| purchase.chapter_id).collect(),
-        })
+        for purchase in purchases {
+            let bought = bought.entry(purchase.user_id).or_default();
+
+            match purchase.chapter_id {
+                Some(chapter_id) => {
+                    bought.chapters.insert(chapter_id);
+                }
+                None => bought.story = true,
+            }
+        }
+
+        Ok(bought)
     }
 }
 

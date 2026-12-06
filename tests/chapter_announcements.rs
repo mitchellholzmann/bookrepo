@@ -1,6 +1,6 @@
 use app::console::announce_chapters;
 use app::mail::NewChapters;
-use app::models::{AccessGrant, Chapter, ReleaseMode, Story, Tier, User, Writer};
+use app::models::{AccessGrant, Chapter, Purchase, ReleaseMode, Story, Tier, User, Writer};
 use laravel::db;
 use laravel::mail;
 use laravel::model::{create, update};
@@ -252,6 +252,54 @@ async fn only_followers_with_the_tier_hear_about_a_chapter_that_is_kept_for_it(
     mail.assert_queued_where::<NewChapters>(|queued| {
         queued.has_to("patron@example.com") && queued.subject() == "New chapter of The Lighthouse: The bonus"
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_follower_who_bought_the_story_hears_about_a_chapter_as_soon_as_it_is_out(
+    app: Application,
+) -> laravel::Result<()> {
+    let (mut story, _) = followed_story().await?;
+    let writer = story.writer().first_or_fail().await?;
+    update!(story {
+        release_mode: ReleaseMode::ByDays,
+        public_wait: 3u32
+    })
+    .await?;
+    let patron_tier = create!(Tier::factory() { writer: &writer }).await?;
+    let answer = chapter(&story, 2, "The answer", an_hour_ago()).await?;
+    create!(Chapter::factory() {
+        story: &story,
+        position: 3,
+        title: "The bonus",
+        published_at: an_hour_ago(),
+        minimum_tier_id: Some(patron_tier.id),
+    })
+    .await?;
+    let of_the_story = follower(&story, "story@example.com").await?;
+    create!(Purchase::factory() { user: &of_the_story, story: &story }).await?;
+    let of_the_chapter = follower(&story, "chapter@example.com").await?;
+    create!(Purchase::factory() {
+        user: &of_the_chapter,
+        story: &story,
+        chapter_id: Some(answer.id),
+    })
+    .await?;
+    let mail = mail::fake();
+
+    announce_chapters().await?;
+
+    mail.assert_queued_times::<NewChapters>(1);
+    mail.assert_queued_where::<NewChapters>(|queued| {
+        queued.has_to("story@example.com") && queued.subject() == "New chapter of The Lighthouse: The answer"
+    });
+
+    app.travel(4.days());
+    announce_chapters().await?;
+
+    mail.assert_queued_times::<NewChapters>(2);
+    mail.assert_queued_where::<NewChapters>(|queued| queued.has_to("reader@example.com"));
 
     Ok(())
 }

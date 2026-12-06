@@ -5,7 +5,7 @@ use laravel::mail;
 use laravel::time::Timestamp;
 
 use crate::mail::NewChapters;
-use crate::models::{Audience, ChapterLine, Story, User};
+use crate::models::{Audience, ChapterLine, Purchase, Story, User};
 
 #[derive(db::FromRow)]
 struct Follower {
@@ -54,9 +54,13 @@ async fn announce(story: &Story) -> laravel::Result<()> {
         .map(|tier| (tier.id, opened(tier.audience())))
         .collect();
 
+    // Someone who bought the whole story reads a chapter as soon as it is out,
+    // unless the chapter is kept for a tier.
+    let to_buyers = opened(Audience::Readers { wait: 0, level: 0 });
+
     let Some(latest) = to_tiers
         .values()
-        .chain([&to_everyone])
+        .chain([&to_everyone, &to_buyers])
         .flatten()
         .flatten()
         .max()
@@ -87,6 +91,7 @@ async fn announce(story: &Story) -> laravel::Result<()> {
         let tiers = story.tiers_of_readers().await?;
 
         for followers in followers.chunks(100) {
+            let bought = Purchase::of_readers(followers.iter().map(|follower| follower.user_id), story).await?;
             let users = User::query()
                 .filter(User::id.is_in(followers.iter().map(|follower| follower.user_id)))
                 .filter(User::email_verified_at.is_not_null())
@@ -101,10 +106,20 @@ async fn announce(story: &Story) -> laravel::Result<()> {
                     .get(&user.id)
                     .and_then(|tier| to_tiers.get(tier))
                     .unwrap_or(&to_everyone);
+                let bought = bought.get(&user.id);
                 let new: Vec<ChapterLine> = chapters
                     .iter()
-                    .zip(openings)
-                    .filter(|(_, opening)| opening.is_some_and(|opening| opening > follower.notified_at))
+                    .zip(openings.iter().zip(&to_buyers))
+                    // A chapter the reader bought by itself was theirs before it opened to them.
+                    .filter(|(chapter, _)| !bought.is_some_and(|bought| bought.chapters.contains(&chapter.id)))
+                    .filter(|(_, (opening, to_buyers))| {
+                        let opening = match bought {
+                            Some(bought) if bought.story => sooner(**opening, **to_buyers),
+                            _ => **opening,
+                        };
+
+                        opening.is_some_and(|opening| opening > follower.notified_at)
+                    })
                     .map(|(chapter, _)| chapter.clone())
                     .collect();
 
@@ -119,6 +134,14 @@ async fn announce(story: &Story) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// The earlier of two moments at which a chapter opened, when it opened at all.
+fn sooner(one: Option<Timestamp>, other: Option<Timestamp>) -> Option<Timestamp> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one.min(other)),
+        (one, other) => one.or(other),
+    }
 }
 
 impl Story {
