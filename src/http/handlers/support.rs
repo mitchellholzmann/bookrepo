@@ -10,7 +10,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let mut memberships = user
         .memberships()
         .filter(Membership::has_started())
-        .with(Membership::tier.with(Tier::writer))
+        .with((Membership::tier.with(Tier::writer), Membership::next_tier))
         .order_by(Membership::id.desc())
         .get()
         .await?;
@@ -27,6 +27,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                     json!({
                         "id": membership.id,
                         "tier": membership.tier.name,
+                        "next_tier": membership.next_tier.as_ref().map(|tier| &tier.name),
                         "writer": {
                             "pen_name": membership.tier.writer.pen_name,
                             "slug": membership.tier.writer.slug,

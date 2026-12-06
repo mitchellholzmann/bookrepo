@@ -7,6 +7,8 @@ import { formatMoney } from '../../lib/money';
 interface Membership {
     id: number;
     tier: string;
+    /** The lower tier the reader goes to when the paid month is over. The price is already the one of that tier. */
+    next_tier: string | null;
     writer: { pen_name: string; slug: string };
     price: number;
     currency: string;
@@ -19,6 +21,13 @@ interface Membership {
 function standing(membership: Membership) {
     switch (membership.state) {
         case 'running':
+            if (membership.next_tier) {
+                const price = formatMoney(membership.price, membership.currency);
+                const day = membership.renews_at ? `on ${formatDate(membership.renews_at)}` : 'at the next payment';
+
+                return `Changes to the tier ${membership.next_tier} for ${price} per month ${day}`;
+            }
+
             return membership.renews_at ? `Next payment on ${formatDate(membership.renews_at)}` : 'Running';
         case 'stopping':
             return membership.renews_at
@@ -60,7 +69,9 @@ export default function Index({ memberships }: { memberships: Membership[] }) {
                                     </Link>
                                 </span>
                                 <span className="text-sm text-zinc-600">
-                                    {membership.tier}, {formatMoney(membership.price, membership.currency)} per month
+                                    {membership.tier}
+                                    {!membership.next_tier &&
+                                        `, ${formatMoney(membership.price, membership.currency)} per month`}
                                 </span>
                                 <span
                                     className={
@@ -73,21 +84,32 @@ export default function Index({ memberships }: { memberships: Membership[] }) {
                                 </span>
                             </div>
                             {membership.state !== 'ended' && (
-                                <Form
-                                    action={`/memberships/${membership.id}/cancellation`}
-                                    method={membership.state === 'stopping' ? 'delete' : 'post'}
-                                    options={{ preserveScroll: true }}
-                                    className="shrink-0"
-                                >
-                                    {({ processing }) => (
-                                        <button type="submit" disabled={processing} className={quietButton}>
-                                            {membership.state === 'stopping' ? 'Keep membership' : 'Stop membership'}
+                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                    {membership.state === 'running' && (
+                                        <Link href={`/memberships/${membership.id}/tier/edit`} className={quietButton}>
+                                            Change tier
                                             <span className="sr-only">
                                                 : the tier {membership.tier} of {membership.writer.pen_name}
                                             </span>
-                                        </button>
+                                        </Link>
                                     )}
-                                </Form>
+                                    <Form
+                                        action={`/memberships/${membership.id}/cancellation`}
+                                        method={membership.state === 'stopping' ? 'delete' : 'post'}
+                                        options={{ preserveScroll: true }}
+                                    >
+                                        {({ processing }) => (
+                                            <button type="submit" disabled={processing} className={quietButton}>
+                                                {membership.state === 'stopping'
+                                                    ? 'Keep membership'
+                                                    : 'Stop membership'}
+                                                <span className="sr-only">
+                                                    : the tier {membership.tier} of {membership.writer.pen_name}
+                                                </span>
+                                            </button>
+                                        )}
+                                    </Form>
+                                </div>
                             )}
                         </li>
                     ))}

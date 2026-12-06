@@ -75,6 +75,8 @@ pub fn routes(route: &mut Router) {
             "/memberships/{membership}/cancellation",
             memberships::cancellation::destroy,
         );
+        route.get("/memberships/{membership}/tier/edit", memberships::tier::edit);
+        route.put("/memberships/{membership}/tier", memberships::tier::update);
 
         route.middleware(only(Role::Writer)).group(|route| {
             resource!(writer_profile).single();

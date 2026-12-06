@@ -1,6 +1,7 @@
 //! The calls this site makes to Stripe, and the parts of Stripe's answers it reads.
 
 use laravel::http::client::{self, PendingRequest};
+use laravel::model::update;
 use laravel::prelude::*;
 use serde::Deserialize;
 
@@ -66,6 +67,14 @@ pub struct Price {
     pub currency: String,
 }
 
+/// A tier at the price a member pays for it every month.
+pub struct Offer<'a> {
+    pub tier_id: u64,
+    pub product: &'a str,
+    pub price: u32,
+    pub currency: &'a str,
+}
+
 fn api() -> laravel::Result<PendingRequest> {
     let config = laravel::config();
     let Some(secret) = config.section::<Stripe>().secret() else {
@@ -93,14 +102,24 @@ pub async fn create_customer(user: &User) -> laravel::Result<String> {
     Ok(customer.id)
 }
 
-/// A tier is one product at Stripe. What it costs is said again at every checkout.
-pub async fn create_product(tier: &Tier) -> laravel::Result<String> {
+/// The product a tier is at Stripe, made the first time it is needed.
+/// What the tier costs is said again at every checkout and every change.
+pub async fn product_of(tier: &mut Tier) -> laravel::Result<String> {
+    if let Some(product) = &tier.stripe_product_id {
+        return Ok(product.clone());
+    }
+
     let product: Created = api()?
         .post("/products")
         .form([("name", tier.name.clone()), ("metadata[tier_id]", tier.id.to_string())])
         .ensure_successful()
         .await?
         .json()?;
+
+    update!(tier {
+        stripe_product_id: Some(product.id.clone())
+    })
+    .await?;
 
     Ok(product.id)
 }
@@ -145,6 +164,131 @@ pub async fn start_membership_checkout(
         .json()?;
 
     Ok(session)
+}
+
+pub async fn subscription(id: &str) -> laravel::Result<Subscription> {
+    let subscription = api()?
+        .get(format!("/subscriptions/{id}"))
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(subscription)
+}
+
+/// Puts a subscription on a higher tier at once. A new paid month starts now, and Stripe takes what is
+/// left of the month that was paid before off the first payment.
+///
+/// Gives nothing back when that payment does not come through. The subscription is then as it was.
+pub async fn raise_tier(subscription: &Subscription, offer: &Offer<'_>) -> laravel::Result<Option<Subscription>> {
+    let mut form = item_at_price(subscription, offer)?;
+    form.extend(tiers_written(offer.tier_id, None));
+    form.extend([
+        ("proration_behavior", "always_invoice".to_string()),
+        ("billing_cycle_anchor[type]", "now".to_string()),
+        ("payment_behavior", "error_if_incomplete".to_string()),
+    ]);
+
+    let response = api()?
+        .post(format!("/subscriptions/{}", subscription.id))
+        .form(form)
+        .await?;
+
+    if response.status() == 402 {
+        return Ok(None);
+    }
+
+    Ok(Some(response.ensure_successful()?.json()?))
+}
+
+/// Makes a subscription cost what a lower tier costs from the next payment on. Nothing is paid or paid
+/// back now. The reader keeps the tier they have, at `kept_price`, until the paid month is over.
+pub async fn lower_tier_later(
+    subscription: &Subscription,
+    kept_tier_id: u64,
+    kept_price: u32,
+    offer: &Offer<'_>,
+) -> laravel::Result<Subscription> {
+    let Some(item) = subscription.items.data.first() else {
+        return Err(laravel::abort(502));
+    };
+    let next = Next {
+        tier_id: offer.tier_id,
+        from: item.current_period_end,
+        kept_price,
+    };
+
+    let mut form = item_at_price(subscription, offer)?;
+    form.extend(tiers_written(kept_tier_id, Some(next)));
+    form.push(("proration_behavior", "none".to_string()));
+
+    change(subscription, form).await
+}
+
+/// Takes back a change to a lower tier that has not happened yet. The offer is the tier the reader has,
+/// at the price they paid for it before.
+pub async fn keep_tier(subscription: &Subscription, offer: &Offer<'_>) -> laravel::Result<Subscription> {
+    let mut form = item_at_price(subscription, offer)?;
+    form.extend(tiers_written(offer.tier_id, None));
+    form.push(("proration_behavior", "none".to_string()));
+
+    change(subscription, form).await
+}
+
+type Form = Vec<(&'static str, String)>;
+
+struct Next {
+    tier_id: u64,
+    from: i64,
+    kept_price: u32,
+}
+
+/// The fields that put the one item of a subscription on the price of a tier.
+fn item_at_price(subscription: &Subscription, offer: &Offer<'_>) -> laravel::Result<Form> {
+    let Some(item) = subscription.items.data.first() else {
+        return Err(laravel::abort(502));
+    };
+
+    Ok(vec![
+        ("items[0][id]", item.id.clone()),
+        ("items[0][price_data][product]", offer.product.to_string()),
+        ("items[0][price_data][currency]", offer.currency.to_string()),
+        ("items[0][price_data][unit_amount]", offer.price.to_string()),
+        ("items[0][price_data][recurring][interval]", "month".to_string()),
+    ])
+}
+
+/// The fields that write on a subscription which tier the reader has and which one follows.
+/// Stripe forgets a field that is sent empty.
+fn tiers_written(tier_id: u64, next: Option<Next>) -> Form {
+    let text = |number: Option<String>| number.unwrap_or_default();
+
+    vec![
+        ("metadata[tier_id]", tier_id.to_string()),
+        (
+            "metadata[next_tier_id]",
+            text(next.as_ref().map(|next| next.tier_id.to_string())),
+        ),
+        (
+            "metadata[next_tier_from]",
+            text(next.as_ref().map(|next| next.from.to_string())),
+        ),
+        (
+            "metadata[tier_price]",
+            text(next.as_ref().map(|next| next.kept_price.to_string())),
+        ),
+    ]
+}
+
+async fn change(subscription: &Subscription, form: Form) -> laravel::Result<Subscription> {
+    let subscription = api()?
+        .post(format!("/subscriptions/{}", subscription.id))
+        .form(form)
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(subscription)
 }
 
 /// Lets a subscription end when the paid month is over, or lets it go on after all.

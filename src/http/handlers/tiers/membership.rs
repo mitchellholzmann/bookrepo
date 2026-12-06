@@ -46,18 +46,7 @@ pub async fn create(
             customer
         }
     };
-    let product = match tier.stripe_product_id.clone() {
-        Some(product) => product,
-        None => {
-            let product = stripe::create_product(&tier).await?;
-            update!(tier {
-                stripe_product_id: Some(product.clone())
-            })
-            .await?;
-
-            product
-        }
-    };
+    let product = stripe::product_of(&mut tier).await?;
 
     // Stripe puts the id of the checkout in the place of the text between the braces.
     let return_url = format!("{}?session_id={{CHECKOUT_SESSION_ID}}", route!(show, &tier)?);

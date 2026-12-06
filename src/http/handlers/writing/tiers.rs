@@ -160,7 +160,8 @@ fn price(amount: Option<&str>) -> laravel::Result<Option<u32>> {
 async fn in_use(tier: &Tier) -> laravel::Result<bool> {
     let chapters = Chapter::query().filter(Chapter::minimum_tier_id.eq(tier.id));
     let posts = Post::query().filter(Post::minimum_tier_id.eq(tier.id));
-    let memberships = Membership::query().filter(Membership::tier_id.eq(tier.id));
+    let memberships =
+        Membership::query().filter(Membership::tier_id.eq(tier.id) | Membership::next_tier_id.eq(tier.id));
 
     Ok(chapters.exists().await? || posts.exists().await? || memberships.exists().await?)
 }
