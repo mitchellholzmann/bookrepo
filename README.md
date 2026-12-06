@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-Only the groundwork is there so far: accounts and a public writer profile. Publishing stories and taking payments are not built yet.
+It is early days. There are accounts, a public writer profile and the start of the writing side. Readers cannot read stories yet, and taking payments is not built.
 
 What works today:
 
@@ -17,12 +17,13 @@ What works today:
 - Admin and writer roles
 - A writer profile with a pen name, a bio and an avatar, shown on its own public page
 - A home page that presents the site's writer
+- Stories with a cover, and chapters written in an editor. Only the writer sees them for now
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
-- Stories, chapters and blog posts, with an editor to write them in
+- Reordering and deleting chapters, drafts and scheduled chapters, blog posts, and importing from Word
 - Pages for reading, following a story and getting an email when a new chapter is out
 - Early access, so supporters can read new chapters before everyone else
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
