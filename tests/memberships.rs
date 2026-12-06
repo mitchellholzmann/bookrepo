@@ -110,7 +110,7 @@ async fn a_reader_starts_the_checkout_for_a_tier(app: Application) -> laravel::R
         .with("api.stripe.com/v1/products", json!({ "id": "prod_test" }))
         .with(
             "api.stripe.com/v1/checkout/sessions",
-            json!({ "mode": "subscription", "status": "open", "client_secret": "cs_secret_example", "customer": "cus_test", "subscription": null }),
+            json!({ "id": "cs_test_example", "mode": "subscription", "status": "open", "client_secret": "cs_secret_example", "customer": "cus_test", "subscription": null }),
         )
         .prevent_stray_requests();
     let address = format!("/tiers/{}/membership/create", tier.id);
@@ -218,6 +218,7 @@ async fn a_reader_who_comes_back_from_a_paid_checkout_is_a_member(app: Applicati
         .with(
             "api.stripe.com/v1/checkout/sessions/cs_test_paid*",
             json!({
+                "id": "cs_test_example",
                 "mode": "subscription",
                 "status": "complete",
                 "client_secret": null,
@@ -266,11 +267,12 @@ async fn a_checkout_that_is_not_finished_or_not_the_readers_own_gives_nothing(ap
     let http = client::fake()
         .with(
             "api.stripe.com/v1/checkout/sessions/cs_test_open*",
-            json!({ "mode": "subscription", "status": "open", "client_secret": "cs_secret_example", "customer": "cus_ben", "subscription": null }),
+            json!({ "id": "cs_test_example", "mode": "subscription", "status": "open", "client_secret": "cs_secret_example", "customer": "cus_ben", "subscription": null }),
         )
         .with(
             "api.stripe.com/v1/checkout/sessions/cs_test_other*",
             json!({
+                "id": "cs_test_example",
                 "mode": "subscription",
                 "status": "complete",
                 "client_secret": null,

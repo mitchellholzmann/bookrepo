@@ -8,6 +8,7 @@ import { formatMoney } from '../../lib/money';
 interface Props {
     writer: {
         pen_name: string;
+        slug: string;
         bio: string | null;
         avatar_url: string | null;
     };
@@ -24,9 +25,11 @@ interface Props {
     tier: string | null;
     /** The reader pays this writer for a membership. */
     member: boolean;
+    /** Whether the writer can be given money once. */
+    donations: boolean;
 }
 
-export default function Show({ writer, stories, tiers, tier: ownTier, member }: Props) {
+export default function Show({ writer, stories, tiers, tier: ownTier, member, donations }: Props) {
     return (
         <AppLayout>
             <div className="flex items-center gap-6">
@@ -46,52 +49,71 @@ export default function Show({ writer, stories, tiers, tier: ownTier, member }: 
                     <StoryList stories={stories} />
                 </section>
             )}
-            {tiers.length > 0 && (
+            {(tiers.length > 0 || donations) && (
                 <section id="support" aria-labelledby="support-heading" className="flex flex-col gap-4">
                     <h2 id="support-heading" className="text-lg font-semibold tracking-tight">
                         Support {writer.pen_name}
                     </h2>
-                    <p className="text-zinc-700">
-                        {ownTier
-                            ? `You have the tier ${ownTier}.`
-                            : 'Become a member and pay every month. You can stop whenever you like.'}
-                        {member && (
-                            <>
-                                {' '}
-                                <Link href="/support" className="underline underline-offset-4 hover:text-zinc-900">
-                                    See or stop your membership
-                                </Link>
-                            </>
-                        )}
-                    </p>
-                    <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
-                        {tiers.map((tier) => (
-                            <li key={tier.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                                <div className="flex min-w-0 flex-col">
-                                    <span className="font-medium">{tier.name}</span>
-                                    <span className="text-sm text-zinc-600">
-                                        {formatMoney(tier.price, tier.currency)} per month
-                                    </span>
-                                    {tier.description && (
-                                        <span className="text-sm whitespace-pre-line text-zinc-600">
-                                            {tier.description}
-                                        </span>
-                                    )}
-                                </div>
-                                {!ownTier && (
-                                    <Link
-                                        href={`/tiers/${tier.id}/membership/create`}
-                                        className="shrink-0 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
-                                    >
-                                        Become a member
-                                        <span className="sr-only">: the tier {tier.name}</span>
-                                    </Link>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
+                    {tiers.length > 0 && <Memberships tiers={tiers} ownTier={ownTier} member={member} />}
+                    {donations && (
+                        <p className="text-zinc-700">
+                            {tiers.length > 0
+                                ? 'Or give once, without a membership.'
+                                : 'You can give once. You do not need an account for it.'}{' '}
+                            <Link
+                                href={`/writers/${writer.slug}/donations/create`}
+                                className="font-medium underline underline-offset-4 hover:text-zinc-900"
+                            >
+                                Donate
+                            </Link>
+                        </p>
+                    )}
                 </section>
             )}
         </AppLayout>
+    );
+}
+
+function Memberships({ tiers, ownTier, member }: Pick<Props, 'tiers' | 'member'> & { ownTier: string | null }) {
+    return (
+        <>
+            <p className="text-zinc-700">
+                {ownTier
+                    ? `You have the tier ${ownTier}.`
+                    : 'Become a member and pay every month. You can stop whenever you like.'}
+                {member && (
+                    <>
+                        {' '}
+                        <Link href="/support" className="underline underline-offset-4 hover:text-zinc-900">
+                            See or stop your membership
+                        </Link>
+                    </>
+                )}
+            </p>
+            <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+                {tiers.map((tier) => (
+                    <li key={tier.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                        <div className="flex min-w-0 flex-col">
+                            <span className="font-medium">{tier.name}</span>
+                            <span className="text-sm text-zinc-600">
+                                {formatMoney(tier.price, tier.currency)} per month
+                            </span>
+                            {tier.description && (
+                                <span className="text-sm whitespace-pre-line text-zinc-600">{tier.description}</span>
+                            )}
+                        </div>
+                        {!ownTier && (
+                            <Link
+                                href={`/tiers/${tier.id}/membership/create`}
+                                className="shrink-0 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                            >
+                                Become a member
+                                <span className="sr-only">: the tier {tier.name}</span>
+                            </Link>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </>
     );
 }

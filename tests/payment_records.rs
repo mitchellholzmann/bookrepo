@@ -77,12 +77,12 @@ async fn a_paid_invoice_of_a_membership_is_kept_as_a_payment(app: Application) -
 
     let payment = Payment::query().first_or_fail().await?;
 
-    assert_eq!(payment.user_id, reader.id);
+    assert_eq!(payment.user_id, Some(reader.id));
     assert_eq!(payment.writer_id, tier.writer_id);
-    assert_eq!(payment.membership_id, membership.id);
+    assert_eq!(payment.membership_id, Some(membership.id));
     assert_eq!(payment.amount, 500);
     assert_eq!(payment.currency, "eur");
-    assert_eq!(payment.stripe_invoice_id, "in_test");
+    assert_eq!(payment.stripe_invoice_id.as_deref(), Some("in_test"));
     assert_eq!(payment.number.as_deref(), Some("TEST-0001"));
     assert_eq!(payment.paid_at, Timestamp::from_second(PAID_AT)?);
 

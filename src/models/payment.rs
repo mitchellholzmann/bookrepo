@@ -4,20 +4,26 @@ use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, facto
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Membership, User, Writer};
+use crate::models::{Donation, Membership, User, Writer};
 use crate::support::stripe::{self, Invoice};
 
-/// Money that a reader paid and that Stripe collected. A payment is written once and never changed.
+/// Money that someone paid and that Stripe collected, for a month of a membership or as a donation.
+/// A payment is written once and never changed.
 #[model]
 pub struct Payment {
     pub id: u64,
-    pub user_id: u64,
+    /// Empty for a donation by someone who was not logged in.
+    pub user_id: Option<u64>,
     /// The writer the money is for.
     pub writer_id: u64,
-    pub membership_id: u64,
+    pub membership_id: Option<u64>,
+    pub donation_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
-    pub stripe_invoice_id: String,
+    /// Stripe makes an invoice for a month of a membership.
+    pub stripe_invoice_id: Option<String>,
+    /// A donation has no invoice. Stripe knows its payment by this id.
+    pub stripe_payment_intent_id: Option<String>,
     /// The number Stripe prints on the invoice and the receipt.
     pub number: Option<String>,
     pub paid_at: Timestamp,
@@ -25,11 +31,13 @@ pub struct Payment {
     pub updated_at: Timestamp,
 
     #[belongs_to]
-    pub user: BelongsTo<User>,
+    pub user: BelongsTo<Option<User>>,
     #[belongs_to]
     pub writer: BelongsTo<Writer>,
     #[belongs_to]
-    pub membership: BelongsTo<Membership>,
+    pub membership: BelongsTo<Option<Membership>>,
+    #[belongs_to]
+    pub donation: BelongsTo<Option<Donation>>,
 }
 
 impl Payment {
@@ -54,9 +62,9 @@ impl Payment {
         let payment = Self::first_or_create(
             Self::stripe_invoice_id.eq(&invoice.id),
             create!(Payment {
-                user_id: membership.user_id,
+                user_id: Some(membership.user_id),
                 writer_id: membership.tier.writer_id,
-                membership_id: membership.id,
+                membership_id: Some(membership.id),
                 amount: invoice.amount_paid,
                 currency: &invoice.currency,
                 number: invoice.number.clone(),
@@ -127,7 +135,7 @@ pub struct PaymentPolicy;
 #[policy]
 impl PaymentPolicy {
     pub async fn view(user: &User, payment: &Payment) -> laravel::Result<bool> {
-        Ok(payment.user_id == user.id)
+        Ok(payment.user_id == Some(user.id))
     }
 }
 
@@ -142,7 +150,7 @@ impl PaymentFactory {
             membership: Membership::factory(),
             amount: 500_u32,
             currency: "usd",
-            stripe_invoice_id: format!("in_{}", fake.uuid()),
+            stripe_invoice_id: Some(format!("in_{}", fake.uuid())),
             paid_at: laravel::now().timestamp(),
         })
     }

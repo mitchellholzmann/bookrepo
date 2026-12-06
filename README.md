@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe. The rest of the payments is not built yet.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe or give a writer money once. Buying a single chapter or story is not built yet.
 
 What works today:
 
@@ -31,6 +31,7 @@ What works today:
 - Changing the card or other payment method that the memberships of a reader are paid with
 - A page with what a reader has paid, with a receipt for every payment, and an email with that receipt after each payment
 - An email to a reader when the payment for a membership fails, with a link to change the payment method
+- Donations: anyone can give a writer an amount of their choice once, with or without an account
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Blog posts that are kept for readers with a tier
@@ -40,7 +41,7 @@ What works today:
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- One-off donations and buying a single chapter or story, paid through Stripe
+- Buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books
 - Importing from Word

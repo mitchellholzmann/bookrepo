@@ -8,6 +8,8 @@ use crate::config::services::Stripe;
 use crate::http::handlers::stories;
 use crate::models::{Tier, User, Writer};
 
+pub mod donations;
+
 pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> laravel::Result<Page> {
     let reader = auth.user().await?;
     let (tier, member) = match &reader {
@@ -25,6 +27,7 @@ pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> 
         props! {
             writer => json!({
                 "pen_name": writer.pen_name,
+                "slug": writer.slug,
                 "bio": writer.bio,
                 "avatar_url": writer.avatar_url().await?,
             }),
@@ -32,6 +35,7 @@ pub async fn show(auth: Auth<User>, stripe: Section<Stripe>, writer: Writer) -> 
             tiers => tiers_for_sale(&writer, &stripe).await?,
             tier => tier.map(|tier| tier.name),
             member,
+            donations => stripe.is_set(),
         },
     ))
 }

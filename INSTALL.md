@@ -119,6 +119,8 @@ Stripe tells your site about payments by calling it. In the Stripe dashboard, ad
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
 - `invoice.paid`
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
 
 Choose the API version `2026-11-18.endive` for the endpoint when Stripe asks for one. Copy the signing secret that Stripe shows for the endpoint into `STRIPE_WEBHOOK_SECRET`.
 

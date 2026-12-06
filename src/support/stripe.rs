@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::config::services::Stripe;
-use crate::models::{Tier, User};
+use crate::models::{Tier, User, Writer};
 
 /// The version of Stripe's API that these calls were written against.
 const VERSION: &str = "2026-11-18.endive";
@@ -18,15 +18,60 @@ struct Created {
 
 #[derive(Deserialize)]
 pub struct CheckoutSession {
-    /// What the checkout is for: `subscription` for a membership, `setup` for a new way to pay.
+    pub id: String,
+    /// What the checkout is for: `subscription` for a membership, `setup` for a new way to pay,
+    /// `payment` for money that is paid once.
     pub mode: String,
     pub status: String,
+    /// Whether the money has come in: `paid`, or `unpaid` while the reader has not paid or the bank is still busy.
+    #[serde(default)]
+    pub payment_status: Option<String>,
+    /// Stripe's id of the payment, once the reader has paid.
+    #[serde(default)]
+    pub payment_intent: Option<String>,
+    #[serde(default)]
+    pub amount_total: Option<u32>,
+    #[serde(default)]
+    pub currency: Option<String>,
+    #[serde(default)]
+    pub customer_details: Option<CustomerDetails>,
+    #[serde(default)]
+    pub metadata: CheckoutMetadata,
     pub client_secret: Option<String>,
     pub customer: Option<String>,
     /// Only filled in by [`checkout_session`], which asks Stripe for the whole subscription.
     pub subscription: Option<Subscription>,
     /// Only filled in by [`checkout_session`], for a checkout that saves a way to pay.
     pub setup_intent: Option<SetupIntent>,
+}
+
+/// What the person who pays filled in at the checkout.
+#[derive(Deserialize)]
+pub struct CustomerDetails {
+    pub email: Option<String>,
+}
+
+/// What this site wrote on the checkout of a donation.
+#[derive(Default, Deserialize)]
+pub struct CheckoutMetadata {
+    /// `donation` for a donation. Other checkouts leave it out.
+    pub purpose: Option<String>,
+    pub writer_id: Option<String>,
+    /// Left out for someone who was not logged in.
+    pub user_id: Option<String>,
+    pub name: Option<String>,
+    pub message: Option<String>,
+}
+
+/// A donation that someone is about to pay for.
+pub struct NewDonation<'a> {
+    pub writer: &'a Writer,
+    pub giver: Option<&'a User>,
+    pub name: Option<&'a str>,
+    pub message: Option<&'a str>,
+    pub amount: u32,
+    pub currency: &'a str,
+    pub return_url: &'a str,
 }
 
 /// Stripe's record of saving a way to pay without charging it.
@@ -498,4 +543,51 @@ pub async fn invoice(id: &str) -> laravel::Result<Option<Invoice>> {
     }
 
     Ok(Some(response.ensure_successful()?.json()?))
+}
+
+/// Starts a checkout that is shown inside a page of the site, for a donation that is paid once.
+/// Who gives, to whom and with which message is written on the checkout, so nothing is kept here until it is paid.
+pub async fn start_donation_checkout(donation: &NewDonation<'_>) -> laravel::Result<CheckoutSession> {
+    let mut form: Form = vec![
+        ("mode", "payment".to_string()),
+        ("ui_mode", "embedded_page".to_string()),
+        ("submit_type", "donate".to_string()),
+        ("return_url", donation.return_url.to_string()),
+        // The reader pays the amount they chose, in the currency of the site.
+        ("adaptive_pricing[enabled]", "false".to_string()),
+        ("line_items[0][quantity]", "1".to_string()),
+        ("line_items[0][price_data][currency]", donation.currency.to_string()),
+        ("line_items[0][price_data][unit_amount]", donation.amount.to_string()),
+        (
+            "line_items[0][price_data][product_data][name]",
+            format!("Donation to {}", donation.writer.pen_name),
+        ),
+        ("metadata[purpose]", "donation".to_string()),
+        ("metadata[writer_id]", donation.writer.id.to_string()),
+    ];
+
+    // Stripe asks someone who is not logged in for their email address.
+    if let Some(giver) = donation.giver {
+        form.push(("metadata[user_id]", giver.id.to_string()));
+
+        match &giver.stripe_customer_id {
+            Some(customer) => form.push(("customer", customer.clone())),
+            None => form.push(("customer_email", giver.email.clone())),
+        }
+    }
+    if let Some(name) = donation.name {
+        form.push(("metadata[name]", name.to_string()));
+    }
+    if let Some(message) = donation.message {
+        form.push(("metadata[message]", message.to_string()));
+    }
+
+    let checkout = api()?
+        .post("/checkout/sessions")
+        .form(form)
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(checkout)
 }

@@ -61,6 +61,7 @@ fn card(id: &str, brand: &str, last4: &str) -> Value {
 /// The checkout `cs_test_card` of Ben, in which the card `pm_new` was saved or not yet.
 fn checkout(finished: bool) -> Value {
     json!({
+        "id": "cs_test_example",
         "mode": "setup",
         "status": if finished { "complete" } else { "open" },
         "client_secret": null,
@@ -336,6 +337,7 @@ async fn a_form_that_is_not_finished_or_not_the_members_own_changes_nothing(app:
 
     let _paid_for_a_membership = stripe(
         json!({
+            "id": "cs_test_example",
             "mode": "subscription",
             "status": "complete",
             "client_secret": null,

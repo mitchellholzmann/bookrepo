@@ -15,6 +15,11 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/about", about::show);
     route.get("/writers/{writer:slug}", writers::show);
+    route.get("/writers/{writer:slug}/donations/create", writers::donations::create);
+    route
+        .post("/writers/{writer:slug}/donations", writers::donations::store)
+        .middleware(Throttle::per_minute(6).bucket("donation"));
+    route.get("/writers/{writer:slug}/donations/{checkout}", writers::donations::show);
     route.get("/blog", posts::index);
     route.get("/blog/{post:slug}", posts::show);
     route.get("/stories/{story:slug}", stories::show);
