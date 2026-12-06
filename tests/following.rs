@@ -1,6 +1,8 @@
+use app::http::handlers::stories::followers;
 use app::models::{Chapter, Story, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::url;
 
 async fn story_that_is_out(title: &str) -> laravel::Result<Story> {
     let story = create!(Story::factory() { title: title }).await?;
@@ -153,6 +155,66 @@ async fn a_followed_story_that_can_no_longer_be_read_is_left_out(app: Applicatio
         .await
         .assert_inertia()
         .has_count("stories", 0);
+
+    Ok(())
+}
+
+/// The path of the signed link that an email to a follower carries.
+fn signed_path(story: &Story, follower: &User) -> laravel::Result<String> {
+    let link = url::signed_route(followers::show, (story, follower))?;
+    let (_, path) = link.split_once("/stories/").expect("the link points at the story");
+
+    Ok(format!("/stories/{path}"))
+}
+
+#[laravel::test]
+async fn a_signed_link_lets_a_follower_stop_without_logging_in(app: Application) -> laravel::Result<()> {
+    let follower = User::factory().create().await?;
+    let story = story_that_is_out("The Lighthouse").await?;
+    follower.followed_stories().attach(&story).await?;
+    let path = signed_path(&story, &follower)?;
+
+    app.get(&path)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("stories/followers/Show")
+        .equals("story.title", "The Lighthouse")
+        .equals("following", true);
+
+    app.delete(&path)
+        .await
+        .assert_redirect_to("/")
+        .assert_session_has("status", "You no longer follow The Lighthouse.");
+
+    app.assert_database_missing("follows", json!({ "user_id": follower.id }))
+        .await;
+
+    app.get(&path).await.assert_inertia().equals("following", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_without_a_valid_signature_is_refused(app: Application) -> laravel::Result<()> {
+    let follower = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let story = story_that_is_out("The Lighthouse").await?;
+    follower.followed_stories().attach(&story).await?;
+    other.followed_stories().attach(&story).await?;
+    let path = format!("/stories/the-lighthouse/followers/{}", follower.id);
+    let signature_of_other = signed_path(&story, &other)?
+        .split_once('?')
+        .map(|(_, query)| query.to_owned())
+        .expect("the link is signed");
+
+    app.get(&path).await.assert_forbidden();
+    app.delete(&path).await.assert_forbidden();
+    app.delete(format!("{path}?{signature_of_other}"))
+        .await
+        .assert_forbidden();
+
+    app.assert_database_count("follows", 2).await;
 
     Ok(())
 }

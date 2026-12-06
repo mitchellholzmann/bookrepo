@@ -7,6 +7,7 @@ use crate::models::{Story, User, Writer};
 
 pub mod chapters;
 pub mod follow;
+pub mod followers;
 
 /// The stories of a writer that readers can open, newest first, as shown in a list on a public page.
 pub async fn cards(writer: &Writer) -> laravel::Result<Vec<Value>> {

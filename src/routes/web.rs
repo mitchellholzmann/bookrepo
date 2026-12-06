@@ -1,5 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{PreventRequestForgery, Throttle};
+use laravel::http::middleware::{PreventRequestForgery, Throttle, ValidateSignature};
 use laravel::prelude::*;
 use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
@@ -21,6 +21,12 @@ pub fn routes(route: &mut Router) {
     route
         .get("/stories/{story:slug}/chapters/{chapter}", stories::chapters::show)
         .scope_bindings();
+    route
+        .get("/stories/{story:slug}/followers/{user}", stories::followers::show)
+        .middleware(ValidateSignature);
+    route
+        .delete("/stories/{story:slug}/followers/{user}", stories::followers::destroy)
+        .middleware(ValidateSignature);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/sign-up", registrations::create);
