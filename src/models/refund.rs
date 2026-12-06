@@ -1,0 +1,72 @@
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+
+use crate::models::Payment;
+use crate::support::stripe;
+
+/// Money that went back to the person who paid it. A refund is a record of its own:
+/// the payment it gives back stays as it was written.
+#[model]
+pub struct Refund {
+    pub id: u64,
+    pub payment_id: u64,
+    /// A refund can give back less than was paid.
+    pub amount: u32,
+    pub currency: String,
+    pub stripe_refund_id: String,
+    pub refunded_at: Timestamp,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub payment: BelongsTo<Payment>,
+}
+
+impl Refund {
+    /// Writes down a refund that Stripe reports. Gives the refund back the first time only, and
+    /// nothing for a refund that did not go through or for a payment this site does not know.
+    pub async fn record(refund: &stripe::Refund) -> laravel::Result<Option<Self>> {
+        if !refund.goes_through() {
+            return Ok(None);
+        }
+        let Some(payment_intent) = &refund.payment_intent else {
+            return Ok(None);
+        };
+        let Some(payment) = Payment::known_at_stripe_as(payment_intent).await? else {
+            return Ok(None);
+        };
+
+        let recorded = Self::first_or_create(
+            Self::stripe_refund_id.eq(&refund.id),
+            create!(Refund {
+                payment_id: payment.id,
+                amount: refund.amount,
+                currency: &refund.currency,
+                refunded_at: Timestamp::from_second(refund.created)?,
+                ..
+            }),
+        )
+        .found_or_created()
+        .await?;
+
+        Ok(match recorded {
+            FoundOrCreated::Created(refund) => Some(refund),
+            FoundOrCreated::Found(_) => None,
+        })
+    }
+}
+
+#[factory(Refund)]
+pub struct RefundFactory;
+
+impl RefundFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Refund> {
+        create!(Refund {
+            payment: Payment::factory(),
+            amount: 500_u32,
+            currency: "usd",
+            stripe_refund_id: format!("re_{}", fake.uuid()),
+            refunded_at: laravel::now().timestamp(),
+        })
+    }
+}

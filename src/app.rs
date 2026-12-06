@@ -8,7 +8,7 @@ use spatie_medialibrary::MediaLibrary;
 use crate::config::mail::Smtp;
 use crate::config::proxies::TrustedProxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::jobs::{RecordPaidCheckout, RecordPayment, SyncMembership};
+use crate::jobs::{RecordPaidCheckout, RecordPayment, RecordRefund, SyncMembership};
 use crate::mail::smtp::SmtpTransport;
 use crate::models::{Story, User, Writer};
 use crate::routes;
@@ -32,6 +32,7 @@ pub fn configure() -> ApplicationBuilder {
 
             let sync_membership = || QueuedJob::new(|webhook_call| SyncMembership { webhook_call });
             let record_paid_checkout = || QueuedJob::new(|webhook_call| RecordPaidCheckout { webhook_call });
+            let record_refund = || QueuedJob::new(|webhook_call| RecordRefund { webhook_call });
             config.section_mut::<spatie_laravel_stripe_webhooks::Config>().jobs = ProcessStripeWebhookJob::default()
                 .job("customer.subscription.created", sync_membership())
                 .job("customer.subscription.updated", sync_membership())
@@ -42,7 +43,10 @@ pub fn configure() -> ApplicationBuilder {
                 )
                 .job("checkout.session.completed", record_paid_checkout())
                 // A payment through a bank can take days. Stripe reports this once the money is in.
-                .job("checkout.session.async_payment_succeeded", record_paid_checkout());
+                .job("checkout.session.async_payment_succeeded", record_paid_checkout())
+                .job("refund.created", record_refund())
+                // A refund through a bank starts as pending. Stripe reports this when it goes through.
+                .job("refund.updated", record_refund());
         })
         .with_services(|app| {
             app.singleton(async |app| {

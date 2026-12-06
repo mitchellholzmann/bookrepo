@@ -671,3 +671,46 @@ pub async fn receipt_url(payment_intent: &str) -> laravel::Result<Option<String>
 
     Ok(intent.latest_charge.and_then(|charge| charge.receipt_url))
 }
+
+/// Money that Stripe gives back to the person who paid.
+#[derive(Deserialize)]
+pub struct Refund {
+    pub id: String,
+    pub amount: u32,
+    pub currency: String,
+    /// `succeeded` when the money goes back and `pending` while a bank is still busy with it.
+    /// Anything else means that nothing goes back.
+    pub status: Option<String>,
+    pub created: i64,
+    /// Stripe's id of the payment that is given back.
+    #[serde(default)]
+    pub payment_intent: Option<String>,
+}
+
+impl Refund {
+    /// A refund that a bank is still busy with is counted too, because it nearly always arrives.
+    pub fn goes_through(&self) -> bool {
+        matches!(self.status.as_deref(), Some("succeeded" | "pending"))
+    }
+}
+
+#[derive(Deserialize)]
+struct InvoicePayment {
+    invoice: String,
+}
+
+/// The id of the invoice that a payment paid, when it paid one.
+pub async fn invoice_paid_with(payment_intent: &str) -> laravel::Result<Option<String>> {
+    let list: List<InvoicePayment> = api()?
+        .get("/invoice_payments")
+        .query([
+            ("payment[type]", "payment_intent"),
+            ("payment[payment_intent]", payment_intent),
+            ("status", "paid"),
+        ])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(list.data.into_iter().next().map(|payment| payment.invoice))
+}

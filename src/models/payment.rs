@@ -85,6 +85,24 @@ impl Payment {
         })
     }
 
+    /// The payment that Stripe knows by this id. A month of a membership is known here
+    /// by its invoice, so Stripe is asked which invoice the payment was for.
+    pub async fn known_at_stripe_as(payment_intent: &str) -> laravel::Result<Option<Self>> {
+        let paid_once = Self::query()
+            .filter(Self::stripe_payment_intent_id.eq(payment_intent))
+            .first()
+            .await?;
+
+        if paid_once.is_some() {
+            return Ok(paid_once);
+        }
+        let Some(invoice) = stripe::invoice_paid_with(payment_intent).await? else {
+            return Ok(None);
+        };
+
+        Self::query().filter(Self::stripe_invoice_id.eq(invoice)).first().await
+    }
+
     /// The address of the page Stripe keeps for this payment, with the receipt to download.
     /// It stops working after a while, so Stripe is asked for it each time.
     pub async fn receipt_url(&self) -> laravel::Result<Option<String>> {
