@@ -23,6 +23,7 @@ const writerLinks = [
     { href: '/writing/tiers', label: 'Your tiers' },
     { href: '/writing/supporters', label: 'Supporters' },
     { href: '/writing/donations', label: 'Donations' },
+    { href: '/writing/payments', label: 'Payments' },
     { href: '/writer-profile/edit', label: 'Writer profile' },
 ];
 

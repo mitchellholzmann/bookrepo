@@ -1,0 +1,117 @@
+import { Link } from '@inertiajs/react';
+
+import { formatDate } from '../lib/dates';
+import { formatMoney } from '../lib/money';
+
+interface ReceivedPayment {
+    id: number;
+    amount: number;
+    currency: string;
+    paid_at: string;
+    /** The pen name of the writer the money was for. */
+    writer: string;
+    /** The name of the reader who paid for a membership or bought something. */
+    reader: string | null;
+    /** Set when the payment is a donation. */
+    donation_id: number | null;
+    /** The name the giver of a donation left, when they left one. */
+    giver: string | null;
+    /** Set when the payment is for something that was bought. A payment that is neither is for a membership. */
+    purchase_id: number | null;
+    tier: string | null;
+    story: string | null;
+    chapter: string | null;
+    /** How much of the payment went back, when any of it did, and when the last of that went back. */
+    refunded: number | null;
+    refunded_at: string | null;
+}
+
+export interface ReceivedPaymentsPage {
+    data: ReceivedPayment[];
+    current_page: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
+function payer(payment: ReceivedPayment) {
+    if (payment.donation_id !== null) {
+        return payment.giver ?? 'someone who left no name';
+    }
+
+    return payment.reader ?? 'a reader';
+}
+
+function paidFor(payment: ReceivedPayment) {
+    if (payment.donation_id !== null) {
+        return 'Donation';
+    }
+
+    if (payment.purchase_id !== null) {
+        return payment.chapter === null
+            ? `${payment.story}, the whole story`
+            : `${payment.story}, chapter ${payment.chapter}`;
+    }
+
+    return `Membership, tier ${payment.tier}`;
+}
+
+function refund(payment: ReceivedPayment) {
+    if (payment.refunded === null || payment.refunded_at === null) {
+        return null;
+    }
+
+    return payment.refunded >= payment.amount
+        ? `Refunded on ${formatDate(payment.refunded_at)}`
+        : `${formatMoney(payment.refunded, payment.currency)} refunded on ${formatDate(payment.refunded_at)}`;
+}
+
+const pageLink = 'font-medium underline underline-offset-4';
+
+interface Props {
+    payments: ReceivedPaymentsPage;
+    /** Whether each line names the writer the money was for. */
+    withWriter?: boolean;
+    empty: string;
+}
+
+/** Payments that came in, newest first, for the writer they were for or for an admin. */
+export default function ReceivedPayments({ payments, withWriter = false, empty }: Props) {
+    return (
+        <>
+            {payments.data.length > 0 ? (
+                <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+                    {payments.data.map((payment) => (
+                        <li key={payment.id} className="flex flex-col gap-1 px-4 py-3">
+                            <span className="font-medium">
+                                {formatMoney(payment.amount, payment.currency)} from {payer(payment)}
+                            </span>
+                            <span className="text-sm text-zinc-600">
+                                {paidFor(payment)}
+                                {withWriter && ` for ${payment.writer}`}, paid on {formatDate(payment.paid_at)}
+                            </span>
+                            {refund(payment) && <span className="text-sm text-zinc-600">{refund(payment)}</span>}
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="text-zinc-600">{payments.current_page > 1 ? 'There are no more payments.' : empty}</p>
+            )}
+            {(payments.prev_page_url || payments.next_page_url) && (
+                <nav aria-label="Pages of payments" className="flex justify-between gap-6 text-sm">
+                    {payments.prev_page_url ? (
+                        <Link href={payments.prev_page_url} className={pageLink}>
+                            Newer payments
+                        </Link>
+                    ) : (
+                        <span />
+                    )}
+                    {payments.next_page_url && (
+                        <Link href={payments.next_page_url} className={pageLink}>
+                            Older payments
+                        </Link>
+                    )}
+                </nav>
+            )}
+        </>
+    );
+}

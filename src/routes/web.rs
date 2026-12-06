@@ -111,7 +111,7 @@ pub fn routes(route: &mut Router) {
             route.delete("/writer-profile/avatar", writer_profile::avatar::destroy);
 
             route.prefix("/writing").group(|route| {
-                use crate::http::handlers::writing::{donations, posts, stories, supporters, tiers};
+                use crate::http::handlers::writing::{donations, payments, posts, stories, supporters, tiers};
 
                 resource!(stories);
                 resource!(posts);
@@ -121,6 +121,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/supporters", supporters::store);
                 route.delete("/supporters/{access_grant}", supporters::destroy);
                 route.get("/donations", donations::index);
+                route.get("/payments", payments::index);
                 resource!(stories::chapters).scope_bindings();
                 resource!(stories::chapter_order).single();
                 resource!(stories::cover).single();

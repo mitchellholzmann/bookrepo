@@ -182,7 +182,7 @@ impl PaymentLine {
             .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
             .left_join(
-                db::sub(Self::refunded(), "refunded"),
+                db::sub(refunded(), "refunded"),
                 col("refunded.payment_id").eq(col("payments.id")),
             )
             .select([
@@ -204,16 +204,87 @@ impl PaymentLine {
     }
 }
 
-impl PaymentLine {
-    /// What went back of each payment, and when the last of it did.
-    fn refunded() -> Builder {
-        db::table("refunds")
-            .select((
-                "payment_id",
-                col("amount").sum().alias("refunded"),
-                col("refunded_at").max().alias("refunded_at"),
-            ))
-            .group_by(["payment_id"])
+/// What went back of each payment, and when the last of it did.
+fn refunded() -> Builder {
+    db::table("refunds")
+        .select((
+            "payment_id",
+            col("amount").sum().alias("refunded"),
+            col("refunded_at").max().alias("refunded_at"),
+        ))
+        .group_by(["payment_id"])
+}
+
+/// A payment as a line in the list of the writer it was for.
+#[derive(db::FromRow, Serialize)]
+pub struct ReceivedLine {
+    pub id: u64,
+    pub amount: u32,
+    pub currency: String,
+    pub paid_at: Timestamp,
+    /// The pen name of the writer the money was for.
+    pub writer: String,
+    /// The name of the reader who paid for a membership or bought something.
+    pub reader: Option<String>,
+    /// Set when the payment is a donation.
+    pub donation_id: Option<u64>,
+    /// The name the giver of a donation left, when they left one.
+    pub giver: Option<String>,
+    /// Set when the payment is for something that was bought. A payment that is neither is for a membership.
+    pub purchase_id: Option<u64>,
+    /// The tier the membership has now.
+    pub tier: Option<String>,
+    pub story: Option<String>,
+    pub chapter: Option<String>,
+    /// How much of the payment went back, when any of it did.
+    pub refunded: Option<i64>,
+    /// When the last of that went back.
+    pub refunded_at: Option<Timestamp>,
+}
+
+impl ReceivedLine {
+    /// Every payment, newest first.
+    pub fn all() -> Builder {
+        db::table("payments")
+            .join("writers", col("writers.id").eq(col("payments.writer_id")))
+            // A giver chooses the name the writer sees, so the name of their account is left out.
+            .left_join(
+                "users",
+                col("users.id").eq(col("payments.user_id")) & col("payments.donation_id").is_null(),
+            )
+            .left_join("donations", col("donations.id").eq(col("payments.donation_id")))
+            .left_join("memberships", col("memberships.id").eq(col("payments.membership_id")))
+            .left_join("tiers", col("tiers.id").eq(col("memberships.tier_id")))
+            .left_join("purchases", col("purchases.id").eq(col("payments.purchase_id")))
+            .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
+            .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
+            .left_join(
+                db::sub(refunded(), "refunded"),
+                col("refunded.payment_id").eq(col("payments.id")),
+            )
+            .select([
+                "payments.id",
+                "payments.amount",
+                "payments.currency",
+                "payments.paid_at",
+                "writers.pen_name as writer",
+                "users.name as reader",
+                "payments.donation_id",
+                "donations.name as giver",
+                "payments.purchase_id",
+                "tiers.name as tier",
+                "stories.title as story",
+                "chapters.title as chapter",
+                "refunded.refunded",
+                "refunded.refunded_at",
+            ])
+            .order_by(col("payments.paid_at").desc())
+            .order_by(col("payments.id").desc())
+    }
+
+    /// The payments that were for a writer, newest first.
+    pub fn of(writer: &Writer) -> Builder {
+        Self::all().filter(col("payments.writer_id").eq(writer.id))
     }
 }
 
