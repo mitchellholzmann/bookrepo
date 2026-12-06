@@ -9,10 +9,31 @@ interface Payment {
     amount: number;
     currency: string;
     paid_at: string;
-    /** Set when the payment is a donation. Other payments are for a membership. */
+    /** Set when the payment is a donation. */
     donation_id: number | null;
+    /** Set when the payment is for something that was bought. A payment that is neither is for a membership. */
+    purchase_id: number | null;
     /** The pen name of the writer the money went to. */
     writer: string;
+    /** The title of the story that was bought, or of the story the bought chapter is from. */
+    story: string | null;
+    /** The title of the chapter that was bought. */
+    chapter: string | null;
+}
+
+/** What a payment was for, to follow the amount. */
+function purpose(payment: Payment) {
+    if (payment.donation_id !== null) {
+        return `as a donation to ${payment.writer}`;
+    }
+
+    if (payment.purchase_id !== null) {
+        return payment.chapter === null
+            ? `for the story ${payment.story}`
+            : `for the chapter ${payment.chapter} of ${payment.story}`;
+    }
+
+    return `for your membership of ${payment.writer}`;
 }
 
 interface Props {
@@ -46,9 +67,7 @@ export default function Index({ payments }: Props) {
                             <li key={payment.id} className="flex items-center justify-between gap-4 px-4 py-3">
                                 <div className="flex min-w-0 flex-col">
                                     <span className="font-medium">
-                                        {formatMoney(payment.amount, payment.currency)}{' '}
-                                        {payment.donation_id === null ? 'for your membership of' : 'as a donation to'}{' '}
-                                        {payment.writer}
+                                        {formatMoney(payment.amount, payment.currency)} {purpose(payment)}
                                     </span>
                                     <span className="text-sm text-zinc-600">{formatDate(payment.paid_at)}</span>
                                 </div>

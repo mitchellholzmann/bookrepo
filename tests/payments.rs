@@ -1,5 +1,5 @@
 use app::http::handlers::receipts;
-use app::models::{Donation, Membership, Payment, Tier, User, Writer};
+use app::models::{Chapter, Donation, Membership, Payment, Purchase, Story, Tier, User, Writer};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -34,7 +34,7 @@ async fn paid(membership: &Membership, amount: u32, days_ago: i64) -> laravel::R
     .await
 }
 
-/// A donation to the writer with this pen name. Stripe knows its payment by an id that starts with `pi_gift`.
+/// A donation to the writer with this pen name. Stripe knows its payment by an id that starts with `pi_once`.
 /// Without a giver it comes from someone who was not logged in.
 async fn gave(giver: Option<&User>, pen_name: &str) -> laravel::Result<Payment> {
     let writer = create!(Writer::factory() { pen_name: pen_name }).await?;
@@ -46,20 +46,20 @@ async fn gave(giver: Option<&User>, pen_name: &str) -> laravel::Result<Payment> 
         donation_id: Some(donation.id),
         amount: 750_u32,
         currency: "eur",
-        stripe_payment_intent_id: Some(format!("pi_gift_{}", donation.id)),
+        stripe_payment_intent_id: Some(format!("pi_once_{}", donation.id)),
         paid_at: laravel::now().timestamp(),
         ..
     })
     .await
 }
 
-/// Stripe, knowing the payment of every donation with the receipt of its charge.
-fn stripe_with_the_receipt_of_a_donation() -> client::HttpFake {
+/// Stripe, knowing every payment that was made once, with the receipt of its charge.
+fn stripe_with_the_receipt_of_a_payment() -> client::HttpFake {
     client::fake()
         .with(
-            "api.stripe.com/v1/payment_intents/pi_gift*",
+            "api.stripe.com/v1/payment_intents/pi_once*",
             json!({
-                "id": "pi_gift",
+                "id": "pi_once",
                 "latest_charge": {
                     "id": "ch_gift",
                     "receipt_url": "https://pay.stripe.com/receipts/payment/test_example",
@@ -231,14 +231,14 @@ async fn a_donation_stands_among_the_payments_of_the_reader_who_gave(app: Applic
 async fn the_receipt_of_a_donation_is_the_one_stripe_made_for_the_payment(app: Application) -> laravel::Result<()> {
     let reader = User::factory().create().await?;
     let donation = gave(Some(&reader), "Cy Marlow").await?;
-    let http = stripe_with_the_receipt_of_a_donation();
+    let http = stripe_with_the_receipt_of_a_payment();
 
     app.get(format!("/payments/{}/receipt", donation.id))
         .acting_as(&reader)
         .await
         .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
 
-    http.assert_sent(|request| request.url().contains("/v1/payment_intents/pi_gift_"));
+    http.assert_sent(|request| request.url().contains("/v1/payment_intents/pi_once_"));
 
     Ok(())
 }
@@ -254,7 +254,7 @@ async fn the_link_in_an_email_opens_a_receipt_without_logging_in(app: Applicatio
         stripe_invoice_id: "in_ben",
     })
     .await?;
-    let _http = stripe_with_the_receipt_of_a_donation().with(
+    let _http = stripe_with_the_receipt_of_a_payment().with(
         "api.stripe.com/v1/invoices/in_ben",
         json!({
             "id": "in_ben",
@@ -295,6 +295,57 @@ async fn a_receipt_link_without_a_valid_signature_is_refused(app: Application) -
         .assert_forbidden();
 
     http.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn what_a_reader_bought_stands_among_their_payments_with_its_receipt(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let story = create!(Story::factory() { writer: &writer, title: "The Lighthouse" }).await?;
+    let chapter = create!(Chapter::factory() { story: &story, title: "The Lamp" }).await?;
+    let mut payments = Vec::new();
+
+    for (chapter_id, amount, days_ago) in [(Some(chapter.id), 150_u32, 2), (None, 2500, 1)] {
+        let purchase = create!(Purchase::factory() { user: &reader, story: &story, chapter_id: chapter_id }).await?;
+
+        payments.push(
+            create!(Payment {
+                user_id: Some(reader.id),
+                writer_id: writer.id,
+                purchase_id: Some(purchase.id),
+                amount: amount,
+                currency: "eur",
+                stripe_payment_intent_id: Some(format!("pi_once_{}", purchase.id)),
+                paid_at: laravel::now().minus(i64::from(days_ago).days()).timestamp(),
+                ..
+            })
+            .await?,
+        );
+    }
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 2)
+        .equals("payments.data.0.id", payments[1].id)
+        .equals("payments.data.0.purchase_id", payments[1].purchase_id)
+        .equals("payments.data.0.story", "The Lighthouse")
+        .equals("payments.data.0.chapter", json!(null))
+        .equals("payments.data.0.amount", 2500)
+        .equals("payments.data.1.story", "The Lighthouse")
+        .equals("payments.data.1.chapter", "The Lamp")
+        .equals("payments.data.1.donation_id", json!(null));
+
+    // Stripe made no invoice, so the receipt is the one of the payment itself.
+    let _http = stripe_with_the_receipt_of_a_payment();
+
+    app.get(format!("/payments/{}/receipt", payments[0].id))
+        .acting_as(&reader)
+        .await
+        .assert_redirect_to("https://pay.stripe.com/receipts/payment/test_example");
 
     Ok(())
 }

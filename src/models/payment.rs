@@ -124,13 +124,19 @@ impl Payment {
 #[derive(db::FromRow, Serialize)]
 pub struct PaymentLine {
     pub id: u64,
-    /// Set when the payment is a donation. Other payments are for a membership.
+    /// Set when the payment is a donation.
     pub donation_id: Option<u64>,
+    /// Set when the payment is for something that was bought. A payment that is neither is for a membership.
+    pub purchase_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
     pub paid_at: Timestamp,
     /// The pen name of the writer the money went to.
     pub writer: String,
+    /// The title of the story that was bought, or of the story the bought chapter is from.
+    pub story: Option<String>,
+    /// The title of the chapter that was bought.
+    pub chapter: Option<String>,
 }
 
 impl PaymentLine {
@@ -138,13 +144,19 @@ impl PaymentLine {
     pub fn of(user: &User) -> Builder {
         db::table("payments")
             .join("writers", col("writers.id").eq(col("payments.writer_id")))
+            .left_join("purchases", col("purchases.id").eq(col("payments.purchase_id")))
+            .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
+            .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
             .select([
                 "payments.id",
                 "payments.donation_id",
+                "payments.purchase_id",
                 "payments.amount",
                 "payments.currency",
                 "payments.paid_at",
                 "writers.pen_name as writer",
+                "stories.title as story",
+                "chapters.title as chapter",
             ])
             .filter(col("payments.user_id").eq(user.id))
             .order_by(col("payments.paid_at").desc())
