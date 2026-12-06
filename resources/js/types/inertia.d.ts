@@ -5,7 +5,7 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: {
-                user: { name: string; is_writer: boolean } | null;
+                user: { name: string; is_writer: boolean; is_admin: boolean } | null;
             };
             status: string | null;
         };

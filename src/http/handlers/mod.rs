@@ -1,4 +1,5 @@
 pub mod about;
+pub mod admin;
 pub mod email_verification;
 pub mod following;
 pub mod home;

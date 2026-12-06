@@ -5,8 +5,9 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, following, home, memberships, new_passwords, password_reset_links, payment_method,
-    payments, posts, receipts, registrations, sessions, stories, support, tiers, writer_profile, writers,
+    about, admin, email_verification, following, home, memberships, new_passwords, password_reset_links,
+    payment_method, payments, posts, receipts, registrations, sessions, stories, support, tiers, writer_profile,
+    writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -104,6 +105,10 @@ pub fn routes(route: &mut Router) {
         route.get("/payment-method", payment_method::show);
         route.get("/payments", payments::index);
         route.get("/payments/{payment}/receipt", payments::receipt::show);
+
+        route.middleware(only(Role::Admin)).prefix("/admin").group(|route| {
+            route.get("/payments", admin::payments::index);
+        });
 
         route.middleware(only(Role::Writer)).group(|route| {
             resource!(writer_profile).single();

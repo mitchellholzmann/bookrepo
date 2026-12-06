@@ -27,6 +27,8 @@ const writerLinks = [
     { href: '/writer-profile/edit', label: 'Writer profile' },
 ];
 
+const adminLinks = [{ href: '/admin/payments', label: 'All payments' }];
+
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;
     const path = usePage().url.split('?')[0];
@@ -73,6 +75,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <nav aria-label="Writing" className="border-t border-zinc-200">
                         <div className="mx-auto flex h-11 max-w-3xl items-center gap-6 px-6 text-sm">
                             {writerLinks.map(menuLink)}
+                        </div>
+                    </nav>
+                )}
+                {auth.user?.is_admin && (
+                    <nav aria-label="Admin" className="border-t border-zinc-200">
+                        <div className="mx-auto flex h-11 max-w-3xl items-center gap-6 px-6 text-sm">
+                            <span className="text-zinc-500">Admin</span>
+                            {adminLinks.map(menuLink)}
                         </div>
                     </nav>
                 )}

@@ -1,8 +1,9 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
+use spatie_permission::HasRoles;
 
-use crate::models::User;
+use crate::models::{Role, User};
 
 pub struct HandleInertiaRequests;
 
@@ -12,6 +13,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(user) => Some(json!({
                 "name": user.name,
                 "is_writer": user.writer().exists().await?,
+                "is_admin": user.has_role(Role::Admin).await?,
             })),
             None => None,
         };
