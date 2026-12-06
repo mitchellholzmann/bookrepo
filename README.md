@@ -43,7 +43,7 @@ What works today:
 - Buying without a tier: a writer sets a price for one closed chapter and one for the whole story, and a reader who pays through Stripe reads it for good
 - Blog posts that are kept for readers with a tier
 - A queue of chapter goals that a writer sets up for a story, each with an amount and a smallest contribution
-- Contributions: anyone can give to the first goal of a story that is not reached yet, with or without an account. What comes in above the amount of a goal goes to the next one, and a contribution that is refunded no longer counts
+- Contributions: anyone can give to the first goal of a story that is not reached yet, with or without an account. What comes in above the amount of a goal goes to the next one, and a contribution that is refunded no longer counts. The page of the story shows how far the goal is and keeps that up to date by itself
 - A goal that is reached shows on the page of the story as in progress until its chapter is out. The writer says which chapter came from it, and that chapter thanks the readers who gave, unless they gave without a name
 - Cancelling a chapter goal: what readers gave for it goes back to them, with an email that says why, and the next goal in the queue takes over
 - A `setup` command that creates the first admin and the first writer
