@@ -23,6 +23,10 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            // Tests never reach Stripe with the keys of the developer.
+            ("STRIPE_KEY", ""),
+            ("STRIPE_SECRET", ""),
+            ("STRIPE_WEBHOOK_SECRET", ""),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

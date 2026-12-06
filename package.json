@@ -21,6 +21,7 @@
         "@dnd-kit/react": "^0.5.3",
         "@inertiajs/react": "^3.8.0",
         "@inertiajs/vite": "^3.8.0",
+        "@stripe/stripe-js": "^10.5.0",
         "@tailwindcss/vite": "^4.3.3",
         "@tiptap/pm": "^3.35.1",
         "@tiptap/react": "^3.35.1",

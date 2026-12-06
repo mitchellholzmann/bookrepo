@@ -1,6 +1,9 @@
+import { Link } from '@inertiajs/react';
+
 import Avatar from '../../components/Avatar';
 import StoryList, { type StoryCard } from '../../components/StoryList';
 import AppLayout from '../../layouts/AppLayout';
+import { formatMoney } from '../../lib/money';
 
 interface Props {
     writer: {
@@ -9,9 +12,19 @@ interface Props {
         avatar_url: string | null;
     };
     stories: StoryCard[];
+    /** The tiers a reader can become a member of, from the lowest to the highest. */
+    tiers: {
+        id: number;
+        name: string;
+        description: string | null;
+        price: number;
+        currency: string;
+    }[];
+    /** The tier the reader has with this writer. */
+    tier: string | null;
 }
 
-export default function Show({ writer, stories }: Props) {
+export default function Show({ writer, stories, tiers, tier: ownTier }: Props) {
     return (
         <AppLayout>
             <div className="flex items-center gap-6">
@@ -29,6 +42,44 @@ export default function Show({ writer, stories }: Props) {
                         Stories
                     </h2>
                     <StoryList stories={stories} />
+                </section>
+            )}
+            {tiers.length > 0 && (
+                <section id="support" aria-labelledby="support-heading" className="flex flex-col gap-4">
+                    <h2 id="support-heading" className="text-lg font-semibold tracking-tight">
+                        Support {writer.pen_name}
+                    </h2>
+                    <p className="text-zinc-700">
+                        {ownTier
+                            ? `You have the tier ${ownTier}.`
+                            : 'Become a member and pay every month. You can stop whenever you like.'}
+                    </p>
+                    <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+                        {tiers.map((tier) => (
+                            <li key={tier.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                                <div className="flex min-w-0 flex-col">
+                                    <span className="font-medium">{tier.name}</span>
+                                    <span className="text-sm text-zinc-600">
+                                        {formatMoney(tier.price, tier.currency)} per month
+                                    </span>
+                                    {tier.description && (
+                                        <span className="text-sm whitespace-pre-line text-zinc-600">
+                                            {tier.description}
+                                        </span>
+                                    )}
+                                </div>
+                                {!ownTier && (
+                                    <Link
+                                        href={`/tiers/${tier.id}/membership/create`}
+                                        className="shrink-0 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white outline-offset-2 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                                    >
+                                        Become a member
+                                        <span className="sr-only">: the tier {tier.name}</span>
+                                    </Link>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
                 </section>
             )}
         </AppLayout>

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use app::jobs::SyncMembership;
 use app::models::{AccessGrant, Membership, Tier, User};
-use app::support::stripe::Subscription;
+use app::support::stripe::{CheckoutSession, Subscription};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::Value;
@@ -193,7 +193,7 @@ async fn an_event_from_stripe_about_a_subscription_is_taken_over(app: Applicatio
     Ok(())
 }
 
-/// The file holds what Stripe answered in a test account, with the ids replaced.
+/// The two files hold what Stripe answered in a test account, with the ids replaced.
 #[test]
 fn the_answers_stripe_really_gives_are_understood() -> Result<(), serde_json::Error> {
     let subscription: Subscription = serde_json::from_str(include_str!("fixtures/stripe/subscription.json"))?;
@@ -205,6 +205,12 @@ fn the_answers_stripe_really_gives_are_understood() -> Result<(), serde_json::Er
     assert_eq!(item.price.unit_amount, 500);
     assert_eq!(item.price.currency, "eur");
     assert!(item.current_period_end > item.current_period_start);
+
+    let checkout: CheckoutSession = serde_json::from_str(include_str!("fixtures/stripe/checkout_session.json"))?;
+
+    assert_eq!(checkout.status, "open");
+    assert!(checkout.client_secret.is_some());
+    assert!(checkout.subscription.is_none());
 
     Ok(())
 }

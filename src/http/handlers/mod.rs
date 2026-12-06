@@ -8,6 +8,7 @@ pub mod posts;
 pub mod registrations;
 pub mod sessions;
 pub mod stories;
+pub mod tiers;
 pub mod writer_profile;
 pub mod writers;
 pub mod writing;

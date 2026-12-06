@@ -6,7 +6,7 @@ use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistra
 
 use crate::http::handlers::{
     about, email_verification, following, home, new_passwords, password_reset_links, posts, registrations, sessions,
-    stories, writer_profile, writers,
+    stories, tiers, writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -63,6 +63,9 @@ pub fn routes(route: &mut Router) {
         route.get("/following", following::index);
         route.post("/stories/{story:slug}/follow", stories::follow::store);
         route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
+
+        route.get("/tiers/{tier}/membership/create", tiers::membership::create);
+        route.get("/tiers/{tier}/membership", tiers::membership::show);
 
         route.middleware(only(Role::Writer)).group(|route| {
             resource!(writer_profile).single();

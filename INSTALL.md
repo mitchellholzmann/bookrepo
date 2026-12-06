@@ -50,7 +50,6 @@ Then open `.env` and set at least these:
 | `APP_URL` | The address of your site, such as `https://example.com`. In production the site only answers requests for this host and its subdomains |
 | `DATABASE_URL` | Where your database is, such as `mysql://user:password@127.0.0.1/bookrepo` |
 | `MAIL_FROM_ADDRESS` | The address your site sends email from |
-| `CURRENCY` | The currency of the prices on your site, as a three-letter code such as `usd` or `eur`. Currencies without cents, such as the yen, are not supported yet |
 
 Keep `.env` private. It holds secrets and is not part of the repository.
 
@@ -100,6 +99,35 @@ MAIL_ENCRYPTION=none
 ```
 
 The emails then appear at `http://localhost:8025`.
+
+### Payments
+
+Bookrepo takes payments through [Stripe](https://stripe.com). Without the settings below the site works as before, and nothing is for sale.
+
+You need a Stripe account. Use a sandbox of that account first to try things out with test cards.
+
+| Setting | What to put there |
+| --- | --- |
+| `CURRENCY` | The currency of the prices on your site, as a three-letter code such as `usd` or `eur`. Currencies without cents, such as the yen, are not supported yet |
+| `STRIPE_KEY` | The publishable key of your Stripe account. It starts with `pk_` |
+| `STRIPE_SECRET` | The secret key. It starts with `sk_`. Never share it |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint below. It starts with `whsec_` |
+
+Stripe tells your site about payments by calling it. In the Stripe dashboard, add a webhook endpoint with the address `https://example.com/api/stripe/webhook`, with your own domain, and let it send these events:
+
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+
+Choose the API version `2026-11-18.endive` for the endpoint when Stripe asks for one. Copy the signing secret that Stripe shows for the endpoint into `STRIPE_WEBHOOK_SECRET`.
+
+The queue worker from step 6 handles these events, so it has to be running.
+
+On your own machine Stripe cannot reach the site. The [Stripe CLI](https://docs.stripe.com/stripe-cli) can pass the events on instead. It prints the signing secret to use while it runs:
+
+```shell
+stripe listen --forward-to http://localhost:8000/api/stripe/webhook
+```
 
 ### Behind a reverse proxy
 

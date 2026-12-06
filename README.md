@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand. Taking payments is not built yet.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe. The rest of the payments is not built yet.
 
 What works today:
 
@@ -24,7 +24,8 @@ What works today:
 - A public blog with a page for each post that is out
 - Following a story, with a page that lists the stories a reader follows
 - An email to the followers of a story when new chapters open to them, with a link to stop following
-- Tiers that a writer sets up, with a monthly price that is not charged yet, and a page to give a reader a tier by hand
+- Tiers that a writer sets up, with a monthly price, and a page to give a reader a tier by hand
+- Memberships: a reader pays for a tier every month through Stripe, in a payment form inside the site
 - Early access: a story can open each chapter some days after it came out, or keep its newest chapters closed, and readers with a tier read sooner
 - Chapters that are open to everyone from the start, or kept for readers with a tier
 - Blog posts that are kept for readers with a tier
@@ -34,7 +35,8 @@ What works today:
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Memberships, one-off donations and buying a single chapter or story, paid through Stripe
+- A page for readers to see and stop their memberships, and changing to another tier
+- One-off donations and buying a single chapter or story, paid through Stripe
 - Chapter goals, where readers fund an extra chapter together
 - Finished stories as EPUB books
 - Importing from Word
