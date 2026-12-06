@@ -19,6 +19,10 @@ function consequence(payment: ReceivedPayment, endsMembership: boolean) {
         return null;
     }
 
+    if (payment.book !== null) {
+        return 'The book that was bought with it is no longer theirs to download, and its chapters are no longer theirs to read.';
+    }
+
     if (payment.purchase_id !== null) {
         return payment.chapter === null
             ? 'The story that was bought with it is no longer theirs to read.'

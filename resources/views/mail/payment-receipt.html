@@ -20,6 +20,9 @@
     {% if read_url -%}
     <p><a href="{{ read_url }}">Read it on {{ app_name }}</a></p>
     {%- endif %}
+    {% if download_url -%}
+    <p><a href="{{ download_url }}">Download it on {{ app_name }}</a></p>
+    {%- endif %}
 {% endblock %}
 
 {% block subcopy %}

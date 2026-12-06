@@ -32,7 +32,7 @@ pub struct ContributionReceived {
     pub contribution_id: u64,
 }
 
-/// A reader paid for a chapter or a whole story.
+/// A reader paid for a chapter, a whole story or a book.
 #[derive(Event)]
 pub struct PurchasePaid {
     pub purchase_id: u64,

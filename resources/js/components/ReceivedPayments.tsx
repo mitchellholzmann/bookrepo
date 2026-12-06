@@ -25,6 +25,8 @@ export interface ReceivedPayment {
     tier: string | null;
     story: string | null;
     chapter: string | null;
+    /** The title of the book that was bought. */
+    book: string | null;
     /** How much of the payment went back, when any of it did, and when the last of that went back. */
     refunded: number | null;
     refunded_at: string | null;
@@ -52,6 +54,10 @@ export function payer(payment: ReceivedPayment) {
 export function paidFor(payment: ReceivedPayment) {
     if (payment.donation_id !== null) {
         return 'Donation';
+    }
+
+    if (payment.book !== null) {
+        return `${payment.book}, book`;
     }
 
     if (payment.purchase_id !== null) {

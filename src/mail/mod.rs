@@ -55,7 +55,7 @@ impl NewChapters {
 }
 
 /// Tells someone that their payment came through: for a month of a membership, as a donation,
-/// for a chapter or a story they bought, or for the chapter goals of a story.
+/// for a chapter, a story or a book they bought, or for the chapter goals of a story.
 #[derive(Mailable)]
 #[mail(subject = "Your receipt for {amount} to {writer}")]
 pub struct PaymentReceipt {
@@ -72,6 +72,8 @@ pub struct PaymentReceipt {
     pub receipt_url: String,
     /// Where to read what was bought, or the story that was given to.
     pub read_url: Option<String>,
+    /// The page of the book that was bought, where its file is.
+    pub download_url: Option<String>,
     /// Only for someone with an account.
     pub payments_url: Option<String>,
 }
@@ -90,6 +92,7 @@ impl PaymentReceipt {
             number: payment.number.clone(),
             receipt_url: url::signed_route(receipts::show, payment)?,
             read_url: paid_for.read_url,
+            download_url: paid_for.download_url,
             payments_url: payments_url_for(payment)?,
         })
     }
@@ -111,16 +114,36 @@ struct PaidFor {
     line: String,
     /// Where to read what was bought, or the story that was given to.
     read_url: Option<String>,
+    /// The page of the book that was bought, where its file is.
+    download_url: Option<String>,
+    /// What the buyer no longer has when all of the money went back.
+    loss: Option<&'static str>,
 }
 
 impl PaidFor {
     async fn of(payment: &Payment, writer: &str) -> laravel::Result<Self> {
         if let Some(purchase) = payment.purchase_id {
             let purchase = Purchase::query()
-                .with((Purchase::story, Purchase::chapter))
+                .with((Purchase::story, Purchase::chapter, Purchase::book))
                 .find_or_fail(purchase)
                 .await?;
             let story: &Story = &purchase.story;
+            let loss = Some("With the money back, what you bought is no longer yours to read.");
+
+            if let Some(book) = purchase.book.as_ref() {
+                return Ok(Self {
+                    summary: format!(
+                        "Your payment for the book {} came through. Download it whenever you like. Its chapters are yours to read on the site as well.",
+                        book.title
+                    ),
+                    line: format!("{}, book", book.title),
+                    read_url: None,
+                    download_url: Some(route!(stories::books::show, story, book)?),
+                    loss: Some(
+                        "With the money back, the book is no longer yours to download, and its chapters are no longer yours to read.",
+                    ),
+                });
+            }
 
             return Ok(match purchase.chapter.as_ref() {
                 Some(chapter) => Self {
@@ -130,6 +153,8 @@ impl PaidFor {
                     ),
                     line: format!("{}, chapter {}", story.title, chapter.title),
                     read_url: Some(route!(stories::chapters::show, story, chapter)?),
+                    download_url: None,
+                    loss,
                 },
                 None => Self {
                     summary: format!(
@@ -138,6 +163,8 @@ impl PaidFor {
                     ),
                     line: format!("{}, the whole story", story.title),
                     read_url: Some(route!(stories::show, story)?),
+                    download_url: None,
+                    loss,
                 },
             });
         }
@@ -156,6 +183,8 @@ impl PaidFor {
                 ),
                 line: format!("Chapter goals of {}", story.title),
                 read_url: Some(route!(stories::show, story)?),
+                download_url: None,
+                loss: Some("With the money back, it no longer counts for the chapter goals of the story."),
             });
         }
 
@@ -170,6 +199,8 @@ impl PaidFor {
                 summary: format!("Your payment for your membership of {writer} came through."),
                 line: format!("Membership of {writer}, tier {}", membership.tier.name),
                 read_url: None,
+                download_url: None,
+                loss: None,
             });
         }
 
@@ -177,6 +208,8 @@ impl PaidFor {
             summary: format!("Your donation to {writer} came through."),
             line: format!("Donation to {writer}"),
             read_url: None,
+            download_url: None,
+            loss: None,
         })
     }
 }
@@ -207,7 +240,7 @@ pub struct PaymentRefunded {
 impl PaymentRefunded {
     pub async fn new(refund: &Refund, payment: &Payment) -> laravel::Result<Self> {
         let writer = payment.writer().first_or_fail().await?.pen_name;
-        let line = PaidFor::of(payment, &writer).await?.line;
+        let paid_for = PaidFor::of(payment, &writer).await?;
         let all_went_back = payment.refunded().await? >= payment.amount;
         let why = refund.goal().first().await?.map(|goal| {
             format!(
@@ -218,10 +251,8 @@ impl PaymentRefunded {
 
         let loss = if !all_went_back {
             None
-        } else if payment.purchase_id.is_some() {
-            Some("With the money back, what you bought is no longer yours to read.".to_string())
-        } else if payment.contribution_id.is_some() {
-            Some("With the money back, it no longer counts for the chapter goals of the story.".to_string())
+        } else if let Some(loss) = paid_for.loss {
+            Some(loss.to_string())
         } else if let Some(membership) = payment.membership().first().await?
             && !membership.runs()
             && membership
@@ -240,7 +271,7 @@ impl PaymentRefunded {
             paid: money::display(payment.amount, &payment.currency),
             paid_at: payment.paid_at,
             partly: refund.amount < payment.amount,
-            line,
+            line: paid_for.line,
             refunded_at: refund.refunded_at,
             why,
             loss,

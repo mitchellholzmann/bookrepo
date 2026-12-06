@@ -6,8 +6,8 @@ export default function Index({ payments }: { payments: ReceivedPaymentsPage }) 
         <AppLayout>
             <h1 className="text-3xl font-semibold tracking-tight">Payments</h1>
             <p className="max-w-xl text-zinc-600">
-                Everything readers paid you: the months of their memberships, donations, the chapters and stories they
-                bought, and what they gave for your chapter goals.
+                Everything readers paid you: the months of their memberships, donations, the chapters, stories and books
+                they bought, and what they gave for your chapter goals.
             </p>
             <ReceivedPayments payments={payments} empty="Nobody has paid you yet." />
         </AppLayout>

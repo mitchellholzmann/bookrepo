@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use app::jobs::RecordRefund;
 use app::mail::{MembershipOver, PaymentRefunded};
 use app::models::{
-    Chapter, Contribution, Donation, Goal, Membership, Payment, Purchase, Refund, ReleaseMode, Share, Story, Tier,
-    User, Writer,
+    Book, Chapter, Contribution, Donation, Goal, Membership, Payment, Purchase, Refund, ReleaseMode, Share, Story,
+    Tier, User, Writer,
 };
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
@@ -331,6 +331,53 @@ async fn a_bought_story_closes_again_when_its_payment_is_given_back(app: Applica
         .await
         .assert_inertia()
         .equals("bought", false);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_bought_book_is_taken_back_when_its_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, chapters) = bought(true).await?;
+    let book = create!(Book::factory() {
+        story_id: chapters[0].story_id,
+        title: "The Lighthouse, part one",
+        last_chapter_id: Some(chapters[0].id),
+        on_sale: true,
+    })
+    .await?;
+    let mut purchase = Purchase::query().first_or_fail().await?;
+    update!(purchase { book_id: Some(book.id) }).await?;
+    let file = format!("/stories/the-lighthouse/books/{}/file", book.id);
+    let _http = stripe();
+    let mail = mail::fake();
+
+    opens(&app, &reader, &chapters[0], "stories/chapters/Show").await;
+    opens(&app, &reader, &chapters[1], "stories/chapters/Locked").await;
+    app.get(&file).acting_as(&reader).await.assert_ok();
+
+    report(&app, "refund.created", refund("re_part", "pi_buy", 200, "succeeded")).await;
+
+    app.get(&file).acting_as(&reader).await.assert_ok();
+
+    report(&app, "refund.created", refund("re_rest", "pi_buy", 1000, "succeeded")).await;
+
+    opens(&app, &reader, &chapters[0], "stories/chapters/Locked").await;
+    app.get(&file).acting_as(&reader).await.assert_forbidden();
+    app.get("/books")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("books", 0);
+
+    mail.assert_queued_where::<PaymentRefunded>(|queued| {
+        queued.subject() == "Your refund of EUR 10.00 from Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("The Lighthouse, part one, book")
+                    && html.contains(
+                        "With the money back, the book is no longer yours to download, and its chapters are no longer yours to read.",
+                    )
+            })
+    });
 
     Ok(())
 }

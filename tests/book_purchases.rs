@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordPaidCheckout;
+use app::mail::PaymentReceipt;
 use app::models::{Book, Chapter, Payment, Purchase, ReleaseMode, Role, Story, Tier, User, Writer};
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -695,6 +697,62 @@ async fn a_reader_finds_their_books_on_one_page(app: Application) -> laravel::Re
         .assert_inertia()
         .has_count("books", 0);
     app.get("/books").await.assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_buyer_of_a_book_gets_a_receipt_by_email(app: Application) -> laravel::Result<()> {
+    let (_, book, _) = book().await?;
+    let reader = User::factory().create().await?;
+    let mail = mail::fake();
+
+    for _ in 0..2 {
+        report(&app, checkout(&reader, &book, "complete", "paid")).await;
+    }
+
+    let page = format!("{}\"", page_of(&book));
+
+    mail.assert_queued_times::<PaymentReceipt>(1);
+    mail.assert_queued_where::<PaymentReceipt>(|queued| {
+        queued.has_to(&reader.email)
+            && queued.subject() == "Your receipt for EUR 7.00 to Ada Quill"
+            && queued.html().is_some_and(|html| {
+                html.contains("Your payment for the book The Lighthouse, part two came through.")
+                    && html.contains("The Lighthouse, part two, book")
+                    && html.contains(&page)
+                    && html.contains("Download it on")
+                    && !html.contains("Read it on")
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bought_book_stands_among_the_payments_of_its_reader_and_its_writer(app: Application) -> laravel::Result<()> {
+    let (user, book, _) = book().await?;
+    let reader = create!(User::factory() { name: "Ben" }).await?;
+
+    report(&app, checkout(&reader, &book, "complete", "paid")).await;
+
+    app.get("/payments")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 1)
+        .equals("payments.data.0.amount", 700)
+        .equals("payments.data.0.book", "The Lighthouse, part two")
+        .equals("payments.data.0.story", "The Lighthouse")
+        .equals("payments.data.0.chapter", json!(null));
+    app.get("/writing/payments")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has_count("payments.data", 1)
+        .equals("payments.data.0.reader", "Ben")
+        .equals("payments.data.0.book", "The Lighthouse, part two")
+        .equals("payments.data.0.chapter", json!(null));
 
     Ok(())
 }

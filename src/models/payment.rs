@@ -9,7 +9,7 @@ use crate::models::{Contribution, Donation, Membership, Purchase, Role, User, Wr
 use crate::support::stripe::{self, Invoice};
 
 /// Money that someone paid and that Stripe collected: for a month of a membership, as a donation,
-/// for a chapter or a story that was bought, or for the chapter goals of a story.
+/// for a chapter, a story or a book that was bought, or for the chapter goals of a story.
 /// A payment is written once and never changed.
 #[model]
 pub struct Payment {
@@ -197,10 +197,12 @@ pub struct PaymentLine {
     pub paid_at: Timestamp,
     /// The pen name of the writer the money went to.
     pub writer: String,
-    /// The title of the story that was bought, that the bought chapter is from, or that has the goals.
+    /// The title of the story that was bought, that the bought chapter or book is from, or that has the goals.
     pub story: Option<String>,
     /// The title of the chapter that was bought.
     pub chapter: Option<String>,
+    /// The title of the book that was bought.
+    pub book: Option<String>,
     /// How much of the payment went back, when any of it did.
     pub refunded: Option<i64>,
     /// When the last of that went back.
@@ -219,6 +221,7 @@ impl PaymentLine {
             )
             .left_join("stories", of_the_story())
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
+            .left_join("books", col("books.id").eq(col("purchases.book_id")))
             .left_join(
                 db::sub(refunded(), "refunded"),
                 col("refunded.payment_id").eq(col("payments.id")),
@@ -234,6 +237,7 @@ impl PaymentLine {
                 "writers.pen_name as writer",
                 "stories.title as story",
                 "chapters.title as chapter",
+                "books.title as book",
                 "refunded.refunded",
                 "refunded.refunded_at",
             ])
@@ -284,6 +288,8 @@ pub struct ReceivedLine {
     pub tier: Option<String>,
     pub story: Option<String>,
     pub chapter: Option<String>,
+    /// The title of the book that was bought.
+    pub book: Option<String>,
     /// How much of the payment went back, when any of it did.
     pub refunded: Option<i64>,
     /// When the last of that went back.
@@ -312,6 +318,7 @@ impl ReceivedLine {
             )
             .left_join("stories", of_the_story())
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
+            .left_join("books", col("books.id").eq(col("purchases.book_id")))
             .left_join(
                 db::sub(refunded(), "refunded"),
                 col("refunded.payment_id").eq(col("payments.id")),
@@ -331,6 +338,7 @@ impl ReceivedLine {
                 "tiers.name as tier",
                 "stories.title as story",
                 "chapters.title as chapter",
+                "books.title as book",
                 "refunded.refunded",
                 "refunded.refunded_at",
             ])

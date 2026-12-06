@@ -17,10 +17,12 @@ interface Payment {
     contribution_id: number | null;
     /** The pen name of the writer the money went to. */
     writer: string;
-    /** The title of the story that was bought, that the bought chapter is from, or that has the goals. */
+    /** The title of the story that was bought, that the bought chapter or book is from, or that has the goals. */
     story: string | null;
     /** The title of the chapter that was bought. */
     chapter: string | null;
+    /** The title of the book that was bought. */
+    book: string | null;
     /** How much of the payment went back, when any of it did, and when the last of that went back. */
     refunded: number | null;
     refunded_at: string | null;
@@ -41,6 +43,10 @@ function refund(payment: Payment) {
 function purpose(payment: Payment) {
     if (payment.donation_id !== null) {
         return `as a donation to ${payment.writer}`;
+    }
+
+    if (payment.book !== null) {
+        return `for the book ${payment.book}`;
     }
 
     if (payment.purchase_id !== null) {
