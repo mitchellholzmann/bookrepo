@@ -82,7 +82,7 @@ pub async fn show(
         return Err(laravel::abort(404));
     };
     laravel::abort_unless(
-        checkout.customer.is_some() && checkout.customer == user.stripe_customer_id,
+        checkout.mode == "subscription" && checkout.customer.is_some() && checkout.customer == user.stripe_customer_id,
         404,
     )?;
 

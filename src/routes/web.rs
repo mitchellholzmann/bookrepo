@@ -5,8 +5,8 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, following, home, memberships, new_passwords, password_reset_links, posts, registrations,
-    sessions, stories, support, tiers, writer_profile, writers,
+    about, email_verification, following, home, memberships, new_passwords, password_reset_links, payment_method,
+    posts, registrations, sessions, stories, support, tiers, writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -77,6 +77,8 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/memberships/{membership}/tier/edit", memberships::tier::edit);
         route.put("/memberships/{membership}/tier", memberships::tier::update);
+        route.get("/payment-method/edit", payment_method::edit);
+        route.get("/payment-method", payment_method::show);
 
         route.middleware(only(Role::Writer)).group(|route| {
             resource!(writer_profile).single();

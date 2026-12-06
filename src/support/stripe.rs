@@ -18,11 +18,49 @@ struct Created {
 
 #[derive(Deserialize)]
 pub struct CheckoutSession {
+    /// What the checkout is for: `subscription` for a membership, `setup` for a new way to pay.
+    pub mode: String,
     pub status: String,
     pub client_secret: Option<String>,
     pub customer: Option<String>,
     /// Only filled in by [`checkout_session`], which asks Stripe for the whole subscription.
     pub subscription: Option<Subscription>,
+    /// Only filled in by [`checkout_session`], for a checkout that saves a way to pay.
+    pub setup_intent: Option<SetupIntent>,
+}
+
+/// Stripe's record of saving a way to pay without charging it.
+#[derive(Deserialize)]
+pub struct SetupIntent {
+    pub status: String,
+    pub payment_method: Option<String>,
+}
+
+/// A way to pay that Stripe keeps for a reader, such as a card.
+#[derive(Deserialize)]
+pub struct PaymentMethod {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub card: Option<Card>,
+}
+
+#[derive(Deserialize)]
+pub struct Card {
+    pub brand: String,
+    pub last4: String,
+    pub exp_month: u8,
+    pub exp_year: u16,
+}
+
+#[derive(Deserialize)]
+struct List<T> {
+    data: Vec<T>,
+}
+
+#[derive(Deserialize)]
+struct Started {
+    client_secret: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +69,9 @@ pub struct Subscription {
     pub status: String,
     pub cancel_at_period_end: bool,
     pub ended_at: Option<i64>,
+    /// The id of the newest invoice. For a subscription that is behind, that is the one still to pay.
+    #[serde(default)]
+    pub latest_invoice: Option<String>,
     #[serde(default)]
     pub metadata: Metadata,
     pub items: Items,
@@ -316,7 +357,7 @@ pub async fn checkout_session(id: &str) -> laravel::Result<Option<CheckoutSessio
 
     let response = api()?
         .get(format!("/checkout/sessions/{id}"))
-        .query([("expand[]", "subscription")])
+        .query([("expand[]", "subscription"), ("expand[]", "setup_intent")])
         .await?;
 
     if response.status() == 404 {
@@ -324,4 +365,86 @@ pub async fn checkout_session(id: &str) -> laravel::Result<Option<CheckoutSessio
     }
 
     Ok(Some(response.ensure_successful()?.json()?))
+}
+
+/// Starts a checkout, shown inside a page of the site, that saves a new way to pay and charges nothing.
+/// Gives back the secret the page needs to show it.
+pub async fn start_payment_method_checkout(
+    customer: &str,
+    currency: &str,
+    return_url: &str,
+) -> laravel::Result<Option<String>> {
+    let started: Started = api()?
+        .post("/checkout/sessions")
+        .form([
+            ("mode", "setup"),
+            ("ui_mode", "embedded_page"),
+            ("customer", customer),
+            ("currency", currency),
+            ("return_url", return_url),
+        ])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(started.client_secret)
+}
+
+/// The ways to pay that Stripe keeps for a customer.
+pub async fn payment_methods(customer: &str) -> laravel::Result<Vec<PaymentMethod>> {
+    let list: List<PaymentMethod> = api()?
+        .get(format!("/customers/{customer}/payment_methods"))
+        .query([("limit", "100")])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(list.data)
+}
+
+/// Makes a way to pay the one that new payments of a customer use.
+pub async fn pay_with(customer: &str, payment_method: &str) -> laravel::Result<()> {
+    api()?
+        .post(format!("/customers/{customer}"))
+        .form([("invoice_settings[default_payment_method]", payment_method)])
+        .ensure_successful()
+        .await?;
+
+    Ok(())
+}
+
+/// A subscription that was paid for in a checkout holds on to the way it was paid then,
+/// so each one has to be told about a new way to pay.
+pub async fn pay_subscription_with(subscription: &str, payment_method: &str) -> laravel::Result<Subscription> {
+    let subscription = api()?
+        .post(format!("/subscriptions/{subscription}"))
+        .form([("default_payment_method", payment_method)])
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    Ok(subscription)
+}
+
+/// Tries to collect an invoice now. Says whether it is paid.
+pub async fn pay_invoice(invoice: &str) -> laravel::Result<bool> {
+    let response = api()?.post(format!("/invoices/{invoice}/pay")).await?;
+
+    // The payment was refused, or the invoice is not one that can still be paid.
+    if response.status() == 402 || response.status() == 400 {
+        return Ok(false);
+    }
+
+    response.ensure_successful()?;
+
+    Ok(true)
+}
+
+pub async fn forget_payment_method(payment_method: &str) -> laravel::Result<()> {
+    api()?
+        .post(format!("/payment_methods/{payment_method}/detach"))
+        .ensure_successful()
+        .await?;
+
+    Ok(())
 }

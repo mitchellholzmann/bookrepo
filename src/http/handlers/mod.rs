@@ -5,6 +5,7 @@ pub mod home;
 pub mod memberships;
 pub mod new_passwords;
 pub mod password_reset_links;
+pub mod payment_method;
 pub mod posts;
 pub mod registrations;
 pub mod sessions;

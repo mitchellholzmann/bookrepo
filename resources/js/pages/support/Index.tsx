@@ -115,6 +115,16 @@ export default function Index({ memberships }: { memberships: Membership[] }) {
                     ))}
                 </ul>
             )}
+            {memberships.some((membership) => membership.state !== 'ended') && (
+                <p>
+                    <Link
+                        href="/payment-method/edit"
+                        className="text-sm text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
+                    >
+                        Change your payment method
+                    </Link>
+                </p>
+            )}
         </AppLayout>
     );
 }
