@@ -202,6 +202,13 @@ impl Chapter {
     }
 }
 
+impl Book {
+    /// Whether a reader bought this book.
+    pub async fn is_bought(&self) -> laravel::Result<bool> {
+        Purchase::query().filter(Purchase::book_id.eq(self.id)).exists().await
+    }
+}
+
 /// What a reader bought of one story: all of it, some of its chapters, or books of it.
 #[derive(Default)]
 pub struct Bought {

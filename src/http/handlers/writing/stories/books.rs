@@ -178,6 +178,7 @@ pub async fn edit(
                 "own_file": book.own_file().await?.is_some(),
                 "chapters_out": book.chapters_out().await?.count().await?,
             }),
+            bought => book.is_bought().await?,
             chapters => chapters_of(&story).await?,
             currency => payments.currency(),
         },
@@ -204,6 +205,10 @@ pub async fn update(story: Story, mut book: Book, Valid(form): Valid<WriteBook>)
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story, book: Book) -> laravel::Result<Redirect> {
     user.authorize(StoryPolicy::update, &story).await?;
+
+    if book.is_bought().await? {
+        invalid!(book => "This book cannot be deleted, because readers have bought it.");
+    }
 
     book.delete().await?;
 

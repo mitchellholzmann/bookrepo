@@ -17,7 +17,7 @@ interface Props {
         status: StoryStatus;
         cover_url: string | null;
     };
-    /** A reader paid for this story or for one of its chapters. */
+    /** A reader paid for this story, for one of its chapters or for a book of it. */
     bought: boolean;
     /** Someone gave for the chapter goals of this story. */
     given_to: boolean;
@@ -73,7 +73,7 @@ export default function Edit({ story, bought, given_to }: Props) {
                     </h2>
                     <p className="text-sm text-zinc-600">
                         {bought
-                            ? 'This story cannot be deleted, because readers have bought it or chapters of it.'
+                            ? 'This story cannot be deleted, because readers have bought it, chapters of it or a book of it.'
                             : 'This story cannot be deleted, because readers gave to its chapter goals.'}
                     </p>
                 </section>

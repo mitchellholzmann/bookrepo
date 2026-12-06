@@ -141,7 +141,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story) -> 
 
     // Readers who paid to read it for good would lose it.
     if story.is_bought().await? {
-        invalid!(story => "This story cannot be deleted, because readers have bought it or chapters of it.");
+        invalid!(story => "This story cannot be deleted, because readers have bought it, chapters of it or a book of it.");
     }
     if story.has_contributions().await? {
         invalid!(story => "This story cannot be deleted, because readers gave to its chapter goals.");

@@ -1,6 +1,7 @@
 use app::models::{Book, Chapter, Purchase, ReleaseMode, Role, Story, Tier, User, Writer};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use serde_json::json;
 use spatie_permission::HasRoles;
 
 /// The Lighthouse of Ada Quill, with four chapters that came out yesterday and stay closed for a month.
@@ -116,6 +117,46 @@ async fn a_book_whose_money_went_back_opens_nothing(app: Application) -> laravel
 
     opens(&app, &reader, &chapters[1], "stories/chapters/Locked").await;
     opens(&app, &reader, &chapters[2], "stories/chapters/Locked").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_delete_a_book_that_readers_bought(app: Application) -> laravel::Result<()> {
+    let (user, book, _) = book().await?;
+    let other = create!(Book::factory() { story_id: book.story_id }).await?;
+    let (_, mut purchase) = owner_of(&book).await?;
+    let books = format!("/writing/stories/{}/books", book.story_id);
+
+    // The payment for it is kept, also when the money went back.
+    purchase.take_back().await?;
+
+    app.get(format!("{books}/{}/edit", book.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("bought", true);
+    app.get(format!("{books}/{}/edit", other.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("bought", false);
+
+    app.delete(format!("{books}/{}", book.id))
+        .acting_as(&user)
+        .await
+        .assert_invalid(&["book"]);
+    app.delete(format!("/writing/stories/{}", book.story_id))
+        .acting_as(&user)
+        .await
+        .assert_invalid(&["story"]);
+    app.delete(format!("{books}/{}", other.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.assert_database_has("books", json!({ "id": book.id })).await;
+    app.assert_database_missing("books", json!({ "id": other.id })).await;
 
     Ok(())
 }
