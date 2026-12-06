@@ -22,29 +22,29 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;
     const path = usePage().url.split('?')[0];
 
+    const menuLink = (link: { href: string; label: string }) => (
+        <Link
+            key={link.href}
+            href={link.href}
+            className={
+                path === link.href || path.startsWith(`${link.href}/`)
+                    ? 'font-medium text-zinc-900'
+                    : 'text-zinc-500 hover:text-zinc-900'
+            }
+        >
+            {link.label}
+        </Link>
+    );
+
     return (
         <div className="min-h-screen bg-zinc-50 text-zinc-900">
             <header className="border-b border-zinc-200 bg-white">
-                <nav className="mx-auto flex h-14 max-w-3xl items-center justify-between px-6">
+                <nav aria-label="Site" className="mx-auto flex h-14 max-w-3xl items-center justify-between px-6">
                     <Link href="/" className="font-semibold tracking-tight">
                         {name}
                     </Link>
                     <div className="flex items-center gap-6 text-sm">
-                        {[...links, ...(auth.user ? [] : guestLinks), ...(auth.user?.is_writer ? writerLinks : [])].map(
-                            (link) => (
-                                <Link
-                                    key={link.href}
-                                    href={link.href}
-                                    className={
-                                        path === link.href || path.startsWith(`${link.href}/`)
-                                            ? 'font-medium text-zinc-900'
-                                            : 'text-zinc-500 hover:text-zinc-900'
-                                    }
-                                >
-                                    {link.label}
-                                </Link>
-                            ),
-                        )}
+                        {[...links, ...(auth.user ? [] : guestLinks)].map(menuLink)}
                         {auth.user && (
                             <>
                                 <span className="font-medium">{auth.user.name}</span>
@@ -60,6 +60,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         )}
                     </div>
                 </nav>
+                {auth.user?.is_writer && (
+                    <nav aria-label="Writing" className="border-t border-zinc-200">
+                        <div className="mx-auto flex h-11 max-w-3xl items-center gap-6 px-6 text-sm">
+                            {writerLinks.map(menuLink)}
+                        </div>
+                    </nav>
+                )}
             </header>
 
             <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-12">
