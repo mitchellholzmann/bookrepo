@@ -94,6 +94,7 @@ pub async fn show(
             bought,
             offer => price.map(|price| json!({ "price": price, "currency": payments.currency() })),
             goal,
+            awaited_goals => story.awaited_goals().await?,
         },
     ))
 }

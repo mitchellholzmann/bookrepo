@@ -184,6 +184,30 @@ async fn the_chapter_of_a_goal_is_for_the_writer_of_the_story(app: Application) 
 }
 
 #[laravel::test]
+async fn a_reached_goal_shows_as_in_progress_until_its_chapter_is_out(app: Application) -> laravel::Result<()> {
+    let (_, story) = story().await?;
+    let slug = story.slug.clone().unwrap_or_default();
+    let out = reached(&story, 1, "A map").await?;
+    link(&out, &chapter(&story, 2, "The map room", Some(-1)).await?).await?;
+    reached(&story, 2, "An extra chapter").await?;
+    let planned = reached(&story, 3, "A side story").await?;
+    link(&planned, &chapter(&story, 3, "The storm", Some(2)).await?).await?;
+    let written = reached(&story, 4, "An epilogue").await?;
+    link(&written, &chapter(&story, 4, "Years later", None).await?).await?;
+    create!(Goal::factory() { story: &story, position: 5, title: "A prequel" }).await?;
+
+    app.get(format!("/stories/{slug}"))
+        .await
+        .assert_inertia()
+        .has_count("awaited_goals", 3)
+        .equals("awaited_goals.0.title", "An extra chapter")
+        .equals("awaited_goals.1.title", "A side story")
+        .equals("awaited_goals.2.title", "An epilogue");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_goal_whose_chapter_is_deleted_waits_for_a_chapter_again(app: Application) -> laravel::Result<()> {
     let (user, story) = story().await?;
     let goal = reached(&story, 1, "An extra chapter").await?;

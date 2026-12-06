@@ -40,9 +40,11 @@ interface Props {
         collected: number;
         currency: string;
     } | null;
+    /** The goals readers brought together, whose chapter is not out yet. */
+    awaited_goals: { title: string; description: string | null }[];
 }
 
-export default function Show({ story, writer, chapters, following, bought, offer, goal }: Props) {
+export default function Show({ story, writer, chapters, following, bought, offer, goal, awaited_goals }: Props) {
     return (
         <AppLayout>
             <div className="flex items-start gap-6">
@@ -99,6 +101,28 @@ export default function Show({ story, writer, chapters, following, bought, offer
                     >
                         Contribute
                     </Link>
+                </section>
+            )}
+            {awaited_goals.length > 0 && (
+                <section aria-labelledby="awaited-heading" className="flex flex-col gap-3">
+                    <h2 id="awaited-heading" className="text-lg font-semibold tracking-tight">
+                        Funded by readers, in progress
+                    </h2>
+                    <p className="text-sm text-zinc-600">
+                        Readers brought the amount for these together. {writer.pen_name} is working on them.
+                    </p>
+                    <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+                        {awaited_goals.map((awaited, index) => (
+                            <li key={index} className="flex flex-col gap-1 px-4 py-3">
+                                <span className="font-medium">{awaited.title}</span>
+                                {awaited.description && (
+                                    <p className="max-w-xl text-sm break-words whitespace-pre-line text-zinc-700">
+                                        {awaited.description}
+                                    </p>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
                 </section>
             )}
             <section aria-labelledby="chapters-heading" className="flex flex-col gap-4">

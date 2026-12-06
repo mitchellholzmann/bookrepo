@@ -164,6 +164,13 @@ impl Contribution {
     }
 }
 
+/// A goal that readers brought together and whose chapter is not out yet.
+#[derive(db::FromRow, Serialize)]
+pub struct AwaitedGoal {
+    pub title: String,
+    pub description: Option<String>,
+}
+
 impl Goal {
     /// Whether readers gave to this goal. Its amount and its place in the queue then stay as they are.
     pub async fn has_money(&self) -> laravel::Result<bool> {
@@ -195,6 +202,22 @@ impl Story {
             .filter(Goal::funded_at.is_null())
             .order_by(Goal::position)
             .first()
+            .await
+    }
+
+    /// The goals readers brought together that still wait for their chapter: the writer has not said
+    /// which chapter it is, or readers cannot open that chapter yet.
+    pub async fn awaited_goals(&self) -> laravel::Result<Vec<AwaitedGoal>> {
+        db::table("goals")
+            .left_join("chapters", col("chapters.id").eq(col("goals.chapter_id")))
+            .select(["goals.title", "goals.description"])
+            .filter(col("goals.story_id").eq(self.id))
+            .filter(col("goals.funded_at").is_not_null())
+            .filter(
+                col("chapters.published_at").is_null() | col("chapters.published_at").gt(laravel::now().timestamp()),
+            )
+            .order_by("goals.position")
+            .get()
             .await
     }
 
