@@ -25,6 +25,9 @@ pub struct Membership {
     #[default]
     pub cancel_at_period_end: bool,
     pub ended_at: Option<Timestamp>,
+    /// The lower tier the reader asked for. They go to it when the paid month is over,
+    /// and `price` is already what that tier costs.
+    pub next_tier_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -32,6 +35,8 @@ pub struct Membership {
     pub user: BelongsTo<User>,
     #[belongs_to]
     pub tier: BelongsTo<Tier>,
+    #[belongs_to]
+    pub next_tier: BelongsTo<Option<Tier>>,
 }
 
 impl Membership {
@@ -77,7 +82,9 @@ impl Membership {
         let Some(item) = subscription.items.data.first() else {
             return Ok(None);
         };
-        let Some((user_id, tier_id)) = Self::reader_and_tier(subscription).await? else {
+        let Some((user_id, tier_id, next_tier_id)) =
+            Self::reader_and_tiers(subscription, item.current_period_start).await?
+        else {
             return Ok(None);
         };
 
@@ -96,6 +103,7 @@ impl Membership {
                 renews_at: Some(period_end),
                 cancel_at_period_end: subscription.cancel_at_period_end,
                 ended_at: ended_at,
+                next_tier_id: next_tier_id,
                 ..
             }),
         )
@@ -123,18 +131,36 @@ impl Membership {
         Ok(Some(membership))
     }
 
-    /// The reader and the tier that were written on the subscription when it started, when both still exist.
-    async fn reader_and_tier(subscription: &Subscription) -> laravel::Result<Option<(u64, u64)>> {
-        let id = |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<u64>().ok());
-        let (Some(user_id), Some(tier_id)) = (id(&subscription.metadata.user_id), id(&subscription.metadata.tier_id))
-        else {
+    /// The reader and the tier that are written on the subscription, when both still exist, and the
+    /// lower tier the reader goes to later. Once the paid month in which they asked for it is over,
+    /// that lower tier is the one they have.
+    async fn reader_and_tiers(
+        subscription: &Subscription,
+        period_start: i64,
+    ) -> laravel::Result<Option<(u64, u64, Option<u64>)>> {
+        let metadata = &subscription.metadata;
+        let number = |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<i64>().ok());
+        let id = |text: &Option<String>| number(text).and_then(|id| u64::try_from(id).ok());
+        let (Some(user_id), Some(mut tier_id)) = (id(&metadata.user_id), id(&metadata.tier_id)) else {
             return Ok(None);
         };
+
+        let mut next_tier_id = None;
+
+        if let (Some(next), Some(from)) = (id(&metadata.next_tier_id), number(&metadata.next_tier_from))
+            && Tier::query().filter(Tier::id.eq(next)).exists().await?
+        {
+            if period_start >= from {
+                tier_id = next;
+            } else {
+                next_tier_id = Some(next);
+            }
+        }
 
         let known = User::query().filter(User::id.eq(user_id)).exists().await?
             && Tier::query().filter(Tier::id.eq(tier_id)).exists().await?;
 
-        Ok(known.then_some((user_id, tier_id)))
+        Ok(known.then_some((user_id, tier_id, next_tier_id)))
     }
 }
 

@@ -35,11 +35,16 @@ pub struct Subscription {
     pub items: Items,
 }
 
-/// What this site wrote on a subscription when the reader started it.
+/// What this site wrote on a subscription: who started it and for which tier.
 #[derive(Default, Deserialize)]
 pub struct Metadata {
     pub user_id: Option<String>,
     pub tier_id: Option<String>,
+    /// The lower tier the reader goes to, and the moment the paid month is over and they do.
+    pub next_tier_id: Option<String>,
+    pub next_tier_from: Option<String>,
+    /// What the tier in `tier_id` costs the reader, while the subscription already holds the price of the next one.
+    pub tier_price: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +54,7 @@ pub struct Items {
 
 #[derive(Deserialize)]
 pub struct Item {
+    pub id: String,
     pub current_period_start: i64,
     pub current_period_end: i64,
     pub price: Price,

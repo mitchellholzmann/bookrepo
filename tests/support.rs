@@ -41,6 +41,7 @@ fn subscription(reader: &User, tier: &Tier, cancel_at_period_end: bool) -> Value
         "ended_at": null,
         "metadata": { "user_id": reader.id.to_string(), "tier_id": tier.id.to_string() },
         "items": { "data": [{
+            "id": "si_test",
             "current_period_start": now,
             "current_period_end": now + 20 * 86_400,
             "price": { "unit_amount": 500, "currency": "usd" },

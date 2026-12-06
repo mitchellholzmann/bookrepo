@@ -26,6 +26,7 @@ fn subscription(reader: &User, tier: &Tier, status: &str, started: i64) -> Value
         "ended_at": null,
         "metadata": { "user_id": reader.id.to_string(), "tier_id": tier.id.to_string() },
         "items": { "data": [{
+            "id": "si_test",
             "current_period_start": start,
             "current_period_end": start + 30 * DAY,
             "price": { "unit_amount": 500, "currency": "eur" },
@@ -189,6 +190,51 @@ async fn an_event_from_stripe_about_a_subscription_is_taken_over(app: Applicatio
         json!({ "user_id": reader.id, "tier_id": tier.id, "stripe_subscription_id": "sub_test" }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_lower_tier_that_waits_starts_when_the_paid_month_is_over(_app: Application) -> laravel::Result<()> {
+    let (reader, tier) = reader_and_tier().await?;
+    let lower = Tier::factory().create().await?;
+    let waiting = |started: i64, month_end: i64| {
+        let mut subscription = subscription(&reader, &tier, "active", started);
+        subscription["metadata"]["next_tier_id"] = json!(lower.id.to_string());
+        subscription["metadata"]["next_tier_from"] = json!(month_end.to_string());
+        subscription
+    };
+    let now = laravel::now().timestamp().as_second();
+    let grant_of = |membership: &Membership| AccessGrant::query().filter(AccessGrant::membership_id.eq(membership.id));
+
+    let membership = sync(waiting(10, now + 20 * DAY)).await?.expect("a membership");
+
+    assert_eq!(membership.tier_id, tier.id);
+    assert_eq!(membership.next_tier_id, Some(lower.id));
+    assert_eq!(grant_of(&membership).first_or_fail().await?.tier_id, tier.id);
+
+    // The next month started at the moment the last one ended.
+    let membership = sync(waiting(0, now)).await?.expect("the same membership");
+
+    assert_eq!(membership.tier_id, lower.id);
+    assert_eq!(membership.next_tier_id, None);
+    assert_eq!(grant_of(&membership).first_or_fail().await?.tier_id, lower.id);
+    assert_eq!(Membership::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_next_tier_that_no_longer_exists_is_left_out(_app: Application) -> laravel::Result<()> {
+    let (reader, tier) = reader_and_tier().await?;
+    let mut subscription = subscription(&reader, &tier, "active", 0);
+    subscription["metadata"]["next_tier_id"] = json!("999999");
+    subscription["metadata"]["next_tier_from"] = json!("0");
+
+    let membership = sync(subscription).await?.expect("a membership");
+
+    assert_eq!(membership.tier_id, tier.id);
+    assert_eq!(membership.next_tier_id, None);
 
     Ok(())
 }
