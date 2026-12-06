@@ -26,10 +26,10 @@ export default function Edit({ story }: Props) {
         <AppLayout>
             <p className="text-sm">
                 <Link
-                    href="/writing/stories"
+                    href={`/writing/stories/${story.id}`}
                     className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
                 >
-                    All stories
+                    Back to the story
                 </Link>
             </p>
             <h1 className="text-3xl font-semibold tracking-tight">{story.title}</h1>

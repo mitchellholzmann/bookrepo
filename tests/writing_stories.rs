@@ -1,4 +1,4 @@
-use app::models::{Role, Story, StoryStatus, User, Writer};
+use app::models::{Chapter, Role, Story, StoryStatus, User, Writer};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
@@ -61,8 +61,20 @@ async fn a_writer_can_create_a_story(app: Application) -> laravel::Result<()> {
         .acting_as(&user)
         .form([("title", "The Lighthouse"), ("synopsis", "A keeper finds a letter.")])
         .await
-        .assert_redirect_to("/writing/stories")
+        .assert_redirect()
         .assert_session_has("status", "Your story is created.");
+
+    let story = writer.stories().first_or_fail().await?;
+
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/stories/Show")
+        .equals("story.title", "The Lighthouse")
+        .equals("story.status", "ongoing")
+        .has_count("chapters", 0);
 
     app.assert_database_has(
         "stories",
@@ -88,7 +100,7 @@ async fn two_stories_with_the_same_title_get_their_own_slug(app: Application) ->
         .acting_as(&user)
         .form([("title", "The Lighthouse")])
         .await
-        .assert_redirect_to("/writing/stories");
+        .assert_redirect();
 
     app.assert_database_has("stories", json!({ "slug": "the-lighthouse" }))
         .await;
@@ -110,6 +122,26 @@ async fn a_story_needs_a_title(app: Application) -> laravel::Result<()> {
         .assert_invalid(&["title"]);
 
     app.assert_database_count("stories", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_of_a_story_lists_its_chapters_in_order(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let story = create!(Story::factory() { writer: &writer }).await?;
+    create!(Chapter::factory() { story: &story, position: 2, title: "The answer" }).await?;
+    create!(Chapter::factory() { story: &story, position: 1, title: "The letter" }).await?;
+    Chapter::factory().create().await?;
+
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("chapters", 2)
+        .equals("chapters.0.title", "The letter")
+        .equals("chapters.1.title", "The answer");
 
     Ok(())
 }
@@ -193,6 +225,10 @@ async fn a_writer_cannot_change_the_story_of_another_writer(app: Application) ->
     let (user, _) = writer().await?;
     let mut story = create!(Story::factory() { title: "The Lighthouse" }).await?;
 
+    app.get(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
     app.get(format!("/writing/stories/{}/edit", story.id))
         .acting_as(&user)
         .await

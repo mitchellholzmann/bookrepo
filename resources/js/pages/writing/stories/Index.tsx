@@ -33,7 +33,7 @@ export default function Index({ stories }: Props) {
                         <li key={story.id} className="flex items-center gap-4 px-4 py-3">
                             <Cover url={story.cover_url} className="w-10" />
                             <Link
-                                href={`/writing/stories/${story.id}/edit`}
+                                href={`/writing/stories/${story.id}`}
                                 className="grow font-medium underline-offset-4 hover:underline"
                             >
                                 {story.title}

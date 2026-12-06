@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Story, StoryPolicy, StoryStatus, User};
+use crate::models::{Chapter, Story, StoryPolicy, StoryStatus, User};
 
 pub mod cover;
 
@@ -57,9 +57,33 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let writer = user.writer().first_or_fail().await?;
 
-    create!(writer.stories() { ..form }).await?;
+    let story = create!(writer.stories() { ..form }).await?;
 
-    Ok(redirect!(index).with("status", "Your story is created."))
+    Ok(redirect!(show, &story).with("status", "Your story is created."))
+}
+
+pub async fn show(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
+    user.authorize(StoryPolicy::update, &story).await?;
+
+    let chapters = story.chapters().order_by(Chapter::position).get().await?;
+
+    head::merge(Head::new().title(&story.title));
+
+    Ok(inertia::render(
+        "writing/stories/Show",
+        props! {
+            story => json!({
+                "id": story.id,
+                "title": story.title,
+                "status": story.status,
+                "cover_url": story.cover_url().await?,
+            }),
+            chapters => chapters
+                .iter()
+                .map(|chapter| json!({ "id": chapter.id, "title": chapter.title }))
+                .collect::<Vec<_>>(),
+        },
+    ))
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
