@@ -2,6 +2,7 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
 
+use crate::http::handlers::stories;
 use crate::models::Writer;
 
 pub async fn show(writer: Writer) -> laravel::Result<Page> {
@@ -15,6 +16,7 @@ pub async fn show(writer: Writer) -> laravel::Result<Page> {
                 "bio": writer.bio,
                 "avatar_url": writer.avatar_url().await?,
             }),
+            stories => stories::cards(&writer).await?,
         },
     ))
 }

@@ -1,5 +1,5 @@
 use laravel::auth::policy;
-use laravel::db::{self, col};
+use laravel::db::{self, Builder, col};
 use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -53,6 +53,11 @@ impl Story {
             .order_by("position")
             .get()
             .await
+    }
+
+    /// Stories with at least one chapter that readers can open.
+    pub fn is_public(stories: Builder<Self>) -> Builder<Self> {
+        stories.has_where(Self::chapters, Chapter::is_out())
     }
 
     pub async fn arrange_chapters(&self, ids: &[u64]) -> laravel::Result<()> {

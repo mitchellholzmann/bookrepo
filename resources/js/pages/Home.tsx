@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 
 import Avatar from '../components/Avatar';
+import StoryList, { type StoryCard } from '../components/StoryList';
 import AppLayout from '../layouts/AppLayout';
 
 interface Props {
@@ -10,9 +11,10 @@ interface Props {
         bio: string | null;
         avatar_url: string | null;
     } | null;
+    stories: StoryCard[];
 }
 
-export default function Home({ writer }: Props) {
+export default function Home({ writer, stories }: Props) {
     const { name } = usePage().props;
 
     if (!writer) {
@@ -36,6 +38,14 @@ export default function Home({ writer }: Props) {
                     More about {writer.pen_name}
                 </Link>
             </p>
+            {stories.length > 0 && (
+                <section aria-labelledby="stories-heading" className="flex flex-col gap-4">
+                    <h2 id="stories-heading" className="text-lg font-semibold tracking-tight">
+                        Stories
+                    </h2>
+                    <StoryList stories={stories} />
+                </section>
+            )}
         </AppLayout>
     );
 }

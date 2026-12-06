@@ -1,4 +1,4 @@
-use app::models::Writer;
+use app::models::{Chapter, Story, Writer};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -64,6 +64,32 @@ async fn deleting_an_account_removes_its_writer_profile(app: Application) -> lar
     writer.user().first_or_fail().await?.delete().await?;
 
     app.assert_database_empty("writers").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_of_a_writer_lists_their_stories_that_can_be_read(app: Application) -> laravel::Result<()> {
+    let yesterday = Some(laravel::now().minus(1.day()).timestamp());
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let lighthouse = create!(Story::factory() { writer: &writer, title: "The Lighthouse" }).await?;
+    let harbour = create!(Story::factory() { writer: &writer, title: "The Harbour" }).await?;
+    let unfinished = create!(Story::factory() { writer: &writer, title: "The Drawer" }).await?;
+    let other = create!(Story::factory() { title: "Not hers" }).await?;
+    create!(Chapter::factory() { story: &lighthouse, published_at: yesterday }).await?;
+    create!(Chapter::factory() { story: &harbour, published_at: yesterday }).await?;
+    create!(Chapter::factory() { story: &unfinished }).await?;
+    create!(Chapter::factory() { story: &other, published_at: yesterday }).await?;
+
+    app.get("/writers/ada-quill")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("stories", 2)
+        .equals("stories.0.title", "The Harbour")
+        .equals("stories.0.slug", "the-harbour")
+        .equals("stories.0.status", "ongoing")
+        .equals("stories.1.title", "The Lighthouse");
 
     Ok(())
 }

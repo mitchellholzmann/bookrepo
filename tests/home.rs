@@ -1,4 +1,4 @@
-use app::models::{SiteSettings, Writer};
+use app::models::{Chapter, SiteSettings, Story, Writer};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -39,6 +39,34 @@ async fn the_home_page_works_without_a_primary_writer(app: Application) -> larav
         .assert_inertia()
         .component("Home")
         .equals("writer", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_home_page_lists_the_stories_of_its_writer_that_can_be_read(app: Application) -> laravel::Result<()> {
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let story = create!(Story::factory() { writer: &writer, title: "The Lighthouse" }).await?;
+    let draft = create!(Story::factory() { writer: &writer, title: "The Drawer" }).await?;
+    create!(Chapter::factory() {
+        story: &story,
+        published_at: Some(laravel::now().minus(1.day()).timestamp()),
+    })
+    .await?;
+    create!(Chapter::factory() { story: &draft }).await?;
+    let mut settings = SiteSettings::current().await?;
+    update!(settings {
+        primary_writer: &writer
+    })
+    .await?;
+
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("stories", 1)
+        .equals("stories.0.title", "The Lighthouse")
+        .equals("stories.0.slug", "the-lighthouse");
 
     Ok(())
 }

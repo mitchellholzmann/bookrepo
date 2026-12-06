@@ -1,10 +1,33 @@
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::models::Story;
+use crate::models::{Story, Writer};
 
 pub mod chapters;
+
+/// The stories of a writer that readers can open, newest first, as shown in a list on a public page.
+pub async fn cards(writer: &Writer) -> laravel::Result<Vec<Value>> {
+    let mut cards = Vec::new();
+
+    for story in writer
+        .stories()
+        .scope(Story::is_public)
+        .order_by(Story::id.desc())
+        .get()
+        .await?
+    {
+        cards.push(json!({
+            "title": story.title,
+            "slug": story.slug,
+            "synopsis": story.synopsis,
+            "status": story.status,
+            "cover_url": story.cover_url().await?,
+        }));
+    }
+
+    Ok(cards)
+}
 
 pub async fn show(story: Story) -> laravel::Result<Page> {
     let chapters = story.chapters_out().await?;
