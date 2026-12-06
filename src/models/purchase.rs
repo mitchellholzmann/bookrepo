@@ -1,21 +1,24 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model, update};
 use laravel::time::Timestamp;
 
 use crate::events::PurchasePaid;
-use crate::models::{Chapter, Payment, Story, User};
+use crate::models::{Book, Chapter, Payment, Story, User};
 use crate::support::stripe::CheckoutSession;
 
-/// A chapter or a whole story that a reader paid for once and reads for good.
+/// A chapter, a whole story or a book that a reader paid for once and has for good.
 /// What was paid is kept as the payment of the purchase.
 #[model]
 pub struct Purchase {
     pub id: u64,
     pub user_id: u64,
     pub story_id: u64,
-    /// Empty when the whole story was bought.
+    /// Empty when the whole story or a book was bought.
     pub chapter_id: Option<u64>,
+    /// Set when a book was bought. The story is then the one the book is of.
+    pub book_id: Option<u64>,
     pub stripe_checkout_session_id: String,
     /// Set when the money went back. The buyer then no longer has what they bought.
     pub refunded_at: Option<Timestamp>,
@@ -28,6 +31,8 @@ pub struct Purchase {
     pub story: BelongsTo<Story>,
     #[belongs_to]
     pub chapter: BelongsTo<Option<Chapter>>,
+    #[belongs_to]
+    pub book: BelongsTo<Option<Book>>,
 }
 
 impl Purchase {
@@ -49,16 +54,30 @@ impl Purchase {
             .filter(Self::refunded_at.is_null())
             .get()
             .await?;
+        let mut in_books: HashMap<u64, Vec<u64>> = HashMap::new();
         let mut bought: HashMap<u64, Bought> = HashMap::new();
 
         for purchase in purchases {
             let bought = bought.entry(purchase.user_id).or_default();
 
-            match purchase.chapter_id {
-                Some(chapter_id) => {
+            match (purchase.book_id, purchase.chapter_id) {
+                (Some(book_id), _) => {
+                    let chapters = match in_books.entry(book_id) {
+                        Entry::Occupied(known) => known.into_mut(),
+                        Entry::Vacant(new) => {
+                            let book = purchase.book().first_or_fail().await?;
+
+                            new.insert(book.chapters().await?.pluck(Chapter::id).await?)
+                        }
+                    };
+
+                    bought.books.insert(book_id);
+                    bought.in_books.extend(chapters.iter());
+                }
+                (None, Some(chapter_id)) => {
                     bought.chapters.insert(chapter_id);
                 }
-                None => bought.story = true,
+                (None, None) => bought.story = true,
             }
         }
 
@@ -167,7 +186,7 @@ impl Purchase {
 }
 
 impl Story {
-    /// Whether a reader bought this story or one of its chapters.
+    /// Whether a reader bought this story, one of its chapters or a book of it.
     pub async fn is_bought(&self) -> laravel::Result<bool> {
         Purchase::query().filter(Purchase::story_id.eq(self.id)).exists().await
     }
@@ -183,16 +202,25 @@ impl Chapter {
     }
 }
 
-/// What a reader bought of one story: all of it, or some of its chapters.
+/// What a reader bought of one story: all of it, some of its chapters, or books of it.
 #[derive(Default)]
 pub struct Bought {
     pub story: bool,
     pub chapters: HashSet<u64>,
+    pub books: HashSet<u64>,
+    /// The chapters that are in those books now.
+    pub in_books: HashSet<u64>,
 }
 
 impl Bought {
+    /// Whether the reader bought this chapter by itself or with the whole story.
     pub fn covers(&self, chapter_id: u64) -> bool {
         self.story || self.chapters.contains(&chapter_id)
+    }
+
+    /// Whether the reader has a book with this chapter in it.
+    pub fn has_in_a_book(&self, chapter_id: u64) -> bool {
+        self.in_books.contains(&chapter_id)
     }
 }
 

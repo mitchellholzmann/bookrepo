@@ -99,7 +99,8 @@ impl Story {
 
     /// What keeps a reader from opening each of the chapters that are out, given in reading order.
     /// A chapter the reader bought is open to them, and so is every chapter of a story they bought.
-    /// A chapter that is kept for a tier is never sold, so it stays with that tier.
+    /// A chapter that is kept for a tier is never sold by itself or with the story, so it stays
+    /// with that tier, unless the reader has a book with the chapter in it.
     pub async fn locks_for(
         &self,
         reader: Option<&User>,
@@ -114,7 +115,9 @@ impl Story {
         let bought = Purchase::of(reader, self).await?;
 
         for (chapter, lock) in chapters.iter().zip(&mut locks) {
-            if lock.as_ref().is_some_and(Lock::is_for_sale) && bought.covers(chapter.id) {
+            let paid_for = lock.as_ref().is_some_and(Lock::is_for_sale) && bought.covers(chapter.id);
+
+            if paid_for || bought.has_in_a_book(chapter.id) {
                 *lock = None;
             }
         }
