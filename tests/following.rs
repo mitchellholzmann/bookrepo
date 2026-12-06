@@ -109,8 +109,50 @@ async fn a_guest_is_sent_to_the_login_page_and_follows_nothing(app: Application)
     app.post("/stories/the-lighthouse/follow")
         .await
         .assert_redirect_to("/login");
+    app.get("/following").await.assert_redirect_to("/login");
 
     app.assert_database_count("follows", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reader_sees_the_stories_they_follow(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let lighthouse = story_that_is_out("The Lighthouse").await?;
+    let harbour = story_that_is_out("The Harbour").await?;
+    let orchard = story_that_is_out("The Orchard").await?;
+    reader.followed_stories().attach([&lighthouse, &harbour]).await?;
+    other.followed_stories().attach(&orchard).await?;
+
+    app.get("/following")
+        .acting_as(&reader)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("following/Index")
+        .has_count("stories", 2)
+        .equals("stories.0.title", "The Harbour")
+        .equals("stories.0.slug", "the-harbour")
+        .equals("stories.1.title", "The Lighthouse");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_followed_story_that_can_no_longer_be_read_is_left_out(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+    let story = story_that_is_out("The Lighthouse").await?;
+    reader.followed_stories().attach(&story).await?;
+
+    story.chapters().delete().await?;
+
+    app.get("/following")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("stories", 0);
 
     Ok(())
 }

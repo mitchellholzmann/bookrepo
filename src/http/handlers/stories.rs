@@ -19,16 +19,21 @@ pub async fn cards(writer: &Writer) -> laravel::Result<Vec<Value>> {
         .get()
         .await?
     {
-        cards.push(json!({
-            "title": story.title,
-            "slug": story.slug,
-            "synopsis": story.synopsis,
-            "status": story.status,
-            "cover_url": story.cover_url().await?,
-        }));
+        cards.push(card(&story).await?);
     }
 
     Ok(cards)
+}
+
+/// A story as shown in a list on a public page.
+pub async fn card(story: &Story) -> laravel::Result<Value> {
+    Ok(json!({
+        "title": story.title,
+        "slug": story.slug,
+        "synopsis": story.synopsis,
+        "status": story.status,
+        "cover_url": story.cover_url().await?,
+    }))
 }
 
 pub async fn show(auth: Auth<User>, story: Story) -> laravel::Result<Page> {

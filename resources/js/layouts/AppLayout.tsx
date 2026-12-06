@@ -12,6 +12,8 @@ const guestLinks = [
     { href: '/sign-up', label: 'Sign up' },
 ];
 
+const readerLinks = [{ href: '/following', label: 'Following' }];
+
 const writerLinks = [
     { href: '/writing/stories', label: 'Your stories' },
     { href: '/writing/posts', label: 'Your posts' },
@@ -44,7 +46,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         {name}
                     </Link>
                     <div className="flex items-center gap-6 text-sm">
-                        {[...links, ...(auth.user ? [] : guestLinks)].map(menuLink)}
+                        {[...links, ...(auth.user ? readerLinks : guestLinks)].map(menuLink)}
                         {auth.user && (
                             <>
                                 <span className="font-medium">{auth.user.name}</span>

@@ -5,8 +5,8 @@ use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
 use crate::http::handlers::{
-    about, email_verification, home, new_passwords, password_reset_links, posts, registrations, sessions, stories,
-    writer_profile, writers,
+    about, email_verification, following, home, new_passwords, password_reset_links, posts, registrations, sessions,
+    stories, writer_profile, writers,
 };
 use crate::http::middleware::protect_against_spam;
 use crate::models::{Role, User};
@@ -54,6 +54,7 @@ pub fn routes(route: &mut Router) {
             .get("/verify-email/{id}/{hash}", email_verification::update)
             .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
+        route.get("/following", following::index);
         route.post("/stories/{story:slug}/follow", stories::follow::store);
         route.delete("/stories/{story:slug}/follow", stories::follow::destroy);
 

@@ -1,5 +1,6 @@
 pub mod about;
 pub mod email_verification;
+pub mod following;
 pub mod home;
 pub mod new_passwords;
 pub mod password_reset_links;
