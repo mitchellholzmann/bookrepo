@@ -4,7 +4,7 @@ use laravel::mail::Address;
 use laravel::model::{BelongsToMany, Faker, HasMany, HasOne, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{AccessGrant, Story, Writer};
+use crate::models::{AccessGrant, Story, Tier, Writer};
 
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
@@ -34,6 +34,19 @@ impl User {
             .query()
             .filter(Story::id.eq(story.id))
             .exists()
+            .await
+    }
+
+    /// The highest tier this reader has with a writer at the moment.
+    pub async fn tier_with(&self, writer_id: u64) -> laravel::Result<Option<Tier>> {
+        Tier::query()
+            .filter(Tier::writer_id.eq(writer_id))
+            .has_where(
+                Tier::access_grants,
+                AccessGrant::user_id.eq(self.id) & AccessGrant::is_current(),
+            )
+            .order_by(Tier::level.desc())
+            .first()
             .await
     }
 }

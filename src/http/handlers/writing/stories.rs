@@ -9,6 +9,7 @@ use crate::models::{Chapter, Story, StoryPolicy, StoryStatus, User};
 pub mod chapter_order;
 pub mod chapters;
 pub mod cover;
+pub mod release;
 
 #[laravel::input(fills = Story)]
 #[validate(authenticated)]

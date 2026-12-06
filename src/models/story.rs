@@ -7,9 +7,10 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
+use spatie_permission::HasRoles;
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Chapter, ChapterLine, User, Writer};
+use crate::models::{Chapter, ChapterLine, ListedChapter, ReleaseMode, Role, TierWait, User, Writer};
 
 #[model(hooks)]
 pub struct Story {
@@ -20,6 +21,11 @@ pub struct Story {
     pub synopsis: Option<String>,
     #[default]
     pub status: StoryStatus,
+    #[default]
+    pub release_mode: ReleaseMode,
+    /// How far readers without a tier stay behind the newest chapter, in days or chapters.
+    #[default]
+    pub public_wait: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -57,6 +63,87 @@ impl Story {
             .order_by("position")
             .get()
             .await
+    }
+
+    /// The chapters that are out, in reading order, with what keeps this reader from opening each.
+    pub async fn chapters_for(&self, reader: Option<&User>) -> laravel::Result<Vec<ListedChapter>> {
+        let chapters = self.chapters_out().await?;
+        let wait = self.wait_for(reader).await?;
+        let count = chapters.len();
+
+        Ok(chapters
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| ListedChapter {
+                lock: self.release_mode.lock(wait, line.published_at, count - index),
+                line,
+            })
+            .collect())
+    }
+
+    /// How far this reader stays behind the newest chapter, in days or chapters.
+    pub async fn wait_for(&self, reader: Option<&User>) -> laravel::Result<u32> {
+        let Some(reader) = reader else {
+            return Ok(self.public_wait);
+        };
+
+        if reader.can(StoryPolicy::update, self).await? || reader.has_role(Role::Admin).await? {
+            return Ok(0);
+        }
+
+        let Some(tier) = reader.tier_with(self.writer_id).await? else {
+            return Ok(self.public_wait);
+        };
+        let waits = self.tier_waits().await?;
+
+        Ok(waits
+            .iter()
+            .find(|wait| wait.id == tier.id)
+            .and_then(|wait| wait.wait)
+            .unwrap_or(self.public_wait))
+    }
+
+    /// How far each tier of the writer stays behind the newest chapter, from
+    /// the lowest tier to the highest. A tier never waits longer than the
+    /// tiers below it, or than readers without a tier.
+    pub async fn tier_waits(&self) -> laravel::Result<Vec<TierWait>> {
+        let mut waits: Vec<TierWait> = db::table("tiers")
+            .left_join(
+                "tier_waits",
+                col("tier_waits.tier_id").eq(col("tiers.id")) & col("tier_waits.story_id").eq(self.id),
+            )
+            .select(["tiers.id", "tiers.name", "tier_waits.wait"])
+            .filter(col("tiers.writer_id").eq(self.writer_id))
+            .order_by("tiers.level")
+            .get()
+            .await?;
+
+        let mut longest = self.public_wait;
+
+        for tier in &mut waits {
+            longest = tier.wait.map_or(longest, |wait| wait.min(longest));
+            tier.wait = Some(longest);
+        }
+
+        Ok(waits)
+    }
+
+    pub async fn set_tier_waits(&self, waits: &[(u64, u32)]) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            db::table("tier_waits")
+                .filter(col("story_id").eq(self.id))
+                .delete()
+                .await?;
+
+            for (tier, wait) in waits {
+                db::table("tier_waits")
+                    .insert(db::values! { story_id: self.id, tier_id: *tier, wait: *wait })
+                    .await?;
+            }
+
+            Ok(())
+        })
+        .await
     }
 
     /// Stories with at least one chapter that readers can open.

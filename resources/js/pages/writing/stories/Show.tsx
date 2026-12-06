@@ -45,6 +45,14 @@ export default function Show({ story, chapters }: Props) {
                             Title, synopsis, status and cover
                         </Link>
                     </p>
+                    <p className="text-sm">
+                        <Link
+                            href={`/writing/stories/${story.id}/release/edit`}
+                            className="font-medium underline underline-offset-4"
+                        >
+                            Early access
+                        </Link>
+                    </p>
                 </div>
             </div>
             <section aria-labelledby="chapters-heading" className="flex flex-col gap-4">

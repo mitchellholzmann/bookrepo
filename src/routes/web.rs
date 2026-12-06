@@ -82,6 +82,7 @@ pub fn routes(route: &mut Router) {
                 resource!(stories::chapters).scope_bindings();
                 resource!(stories::chapter_order).single();
                 resource!(stories::cover).single();
+                resource!(stories::release).single();
             });
         });
     });
