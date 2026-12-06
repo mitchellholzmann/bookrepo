@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import AppLayout from '../../../layouts/AppLayout';
+import { formatDate } from '../../../lib/dates';
 import { formatMoney } from '../../../lib/money';
 
 interface Goal {
@@ -11,20 +12,47 @@ interface Goal {
     target: number;
     minimum: number;
     currency: string;
+    /** What readers brought together so far, in cents. */
+    collected: number;
+    /** Set when readers brought the whole amount together. */
+    funded_at: string | null;
+    /** Readers gave to this goal, so it keeps its place in the queue. */
+    has_money: boolean;
 }
 
 interface Props {
     story: { id: number; title: string };
     goals: Goal[];
+    /** What readers gave above the last goal, for each currency. It goes to the next goal. */
+    waiting: { amount: number; currency: string }[];
+}
+
+/** Where a goal stands, to follow its amount. */
+function standing(goal: Goal, collects: boolean) {
+    if (goal.funded_at !== null) {
+        return `Reached on ${formatDate(goal.funded_at)}`;
+    }
+
+    if (!collects) {
+        return 'Waits for the goals before it';
+    }
+
+    return `Collects now, ${formatMoney(goal.collected, goal.currency)} brought together`;
 }
 
 const moveButton =
     'cursor-pointer rounded-md border border-zinc-300 px-2 py-1 text-sm outline-offset-2 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-900 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
 
-export default function Index({ story, goals }: Props) {
+export default function Index({ story, goals, waiting }: Props) {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const base = `/writing/stories/${story.id}`;
+    const collecting = goals.findIndex((goal) => goal.funded_at === null);
+
+    /** Whether the goal at this place can swap with the one at the other place. */
+    function canMove(index: number, to: number) {
+        return to >= 0 && to < goals.length && !goals[index].has_money && !goals[to].has_money;
+    }
 
     function move(index: number, to: number) {
         const next = [...goals];
@@ -63,7 +91,8 @@ export default function Index({ story, goals }: Props) {
             </div>
             <p className="max-w-xl text-zinc-600">
                 Readers bring the amount of a goal together for an extra chapter. The goals form a queue: the first one
-                collects, and the next one starts when it is reached.
+                collects, and the next one starts when it is reached. A goal that readers gave to keeps its place and
+                its amount.
             </p>
             {goals.length === 0 ? (
                 <p className="text-zinc-600">This story has no goals yet.</p>
@@ -81,8 +110,8 @@ export default function Index({ story, goals }: Props) {
                                 <span className="text-sm text-zinc-600">
                                     {formatMoney(goal.target, goal.currency)}, from{' '}
                                     {formatMoney(goal.minimum, goal.currency)} at a time
-                                    {index === 0 && '. First in the queue'}
                                 </span>
+                                <span className="text-sm text-zinc-600">{standing(goal, index === collecting)}</span>
                                 {goal.description && (
                                     <p className="max-w-xl text-sm break-words whitespace-pre-line text-zinc-700">
                                         {goal.description}
@@ -93,7 +122,7 @@ export default function Index({ story, goals }: Props) {
                                 <div className="flex shrink-0 gap-2">
                                     <button
                                         type="button"
-                                        disabled={index === 0}
+                                        disabled={!canMove(index, index - 1)}
                                         onClick={() => move(index, index - 1)}
                                         className={moveButton}
                                     >
@@ -101,7 +130,7 @@ export default function Index({ story, goals }: Props) {
                                     </button>
                                     <button
                                         type="button"
-                                        disabled={index === goals.length - 1}
+                                        disabled={!canMove(index, index + 1)}
                                         onClick={() => move(index, index + 1)}
                                         className={moveButton}
                                     >
@@ -113,6 +142,12 @@ export default function Index({ story, goals }: Props) {
                     ))}
                 </ol>
             )}
+            {waiting.map((money) => (
+                <p key={money.currency} className="max-w-xl text-sm text-zinc-600">
+                    Readers gave {formatMoney(money.amount, money.currency)} more than your goals asked for. It counts
+                    for the next goal you add.
+                </p>
+            ))}
             <p aria-live="polite" className="text-sm text-zinc-600">
                 {message}
             </p>

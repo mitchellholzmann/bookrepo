@@ -1,6 +1,7 @@
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, HasMany, IntoCreate, create, factory, model, update};
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::events::ContributionReceived;
 use crate::models::{Goal, Payment, Story, User};
@@ -134,7 +135,33 @@ impl Contribution {
     }
 }
 
+/// Money that readers gave to a story and that counts for no goal yet, in one currency.
+#[derive(db::FromRow, Serialize)]
+pub struct Waiting {
+    pub amount: i64,
+    pub currency: String,
+}
+
+impl Contribution {
+    /// What waits for the next goal of a story.
+    pub async fn waiting_for(story: &Story) -> laravel::Result<Vec<Waiting>> {
+        db::table("contributions")
+            .select(("currency", col("waiting").sum().alias("amount")))
+            .filter(col("story_id").eq(story.id))
+            .filter(col("waiting").gt(0))
+            .group_by(["currency"])
+            .order_by("currency")
+            .get()
+            .await
+    }
+}
+
 impl Goal {
+    /// Whether readers gave to this goal. Its amount and its place in the queue then stay as they are.
+    pub async fn has_money(&self) -> laravel::Result<bool> {
+        Ok(self.funded_at.is_some() || self.shares().exists().await?)
+    }
+
     /// What readers brought together for this goal so far, in cents.
     pub async fn collected(&self) -> laravel::Result<u32> {
         let collected: Option<i64> = self.shares().sum(Share::amount).await?;

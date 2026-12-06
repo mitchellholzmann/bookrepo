@@ -11,9 +11,11 @@ interface Props {
     };
     currency: string;
     errors: { title?: string; description?: string; target?: string; minimum?: string };
+    /** Readers gave to the goal, so what it asks for can no longer change. */
+    fixedAmount?: boolean;
 }
 
-export default function GoalFields({ goal, currency, errors }: Props) {
+export default function GoalFields({ goal, currency, errors, fixedAmount = false }: Props) {
     const money = currency.toUpperCase();
 
     return (
@@ -42,7 +44,12 @@ export default function GoalFields({ goal, currency, errors }: Props) {
                 inputMode="decimal"
                 maxLength={10}
                 required
-                hint="What readers bring together for this chapter."
+                readOnly={fixedAmount}
+                hint={
+                    fixedAmount
+                        ? 'Readers gave to this goal, so its amount stays as it is.'
+                        : 'What readers bring together for this chapter.'
+                }
                 error={errors.target}
             />
             <Field

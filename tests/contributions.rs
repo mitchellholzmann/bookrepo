@@ -525,6 +525,69 @@ async fn what_a_goal_has_no_room_for_goes_on_to_the_next_goals(app: Application)
 }
 
 #[laravel::test(app = taking_payments)]
+async fn money_above_the_last_goal_waits_for_the_next_goal_the_writer_adds(app: Application) -> laravel::Result<()> {
+    let story = story().await?;
+    let writer = story.writer().first_or_fail().await?.user().first_or_fail().await?;
+    writer.assign_role(Role::Writer).await?;
+    let only = goal(&story, 1, "An extra chapter", 500).await?;
+    let _http = stripe(checkout(&story, 750, "complete", "paid"));
+
+    app.get("/stories/the-lighthouse/contributions/cs_test_goal")
+        .await
+        .assert_redirect_to("/stories/the-lighthouse");
+
+    assert!(is_funded(&only).await?);
+    assert_eq!(collected(&only).await?, 500);
+    app.assert_database_has(
+        "contributions",
+        json!({ "stripe_checkout_session_id": "cs_test_goal", "waiting": 250 }),
+    )
+    .await;
+
+    let goals = format!("/writing/stories/{}/goals", story.id);
+
+    app.get(&goals)
+        .acting_as(&writer)
+        .await
+        .assert_inertia()
+        .equals("waiting", json!([{ "amount": 250, "currency": "eur" }]));
+
+    // A goal in another currency cannot take the money, and neither can a goal behind it.
+    app.post(&goals)
+        .acting_as(&writer)
+        .form([("title", "A side story"), ("target", "10")])
+        .await
+        .assert_redirect_to(&goals);
+
+    let in_dollars = Goal::query()
+        .filter(Goal::title.eq("A side story"))
+        .first_or_fail()
+        .await?;
+
+    assert_eq!(collected(&in_dollars).await?, 0);
+
+    in_dollars.delete().await?;
+    let next = goal(&story, 2, "A map of the island", 200).await?;
+    let after = goal(&story, 3, "A side story", 1000).await?;
+    story.fill_goals().await?;
+
+    assert!(is_funded(&next).await?);
+    assert_eq!(collected(&after).await?, 50);
+    app.assert_database_has(
+        "contributions",
+        json!({ "stripe_checkout_session_id": "cs_test_goal", "waiting": 0 }),
+    )
+    .await;
+    app.get(&goals)
+        .acting_as(&writer)
+        .await
+        .assert_inertia()
+        .has_count("waiting", 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
 async fn a_contribution_the_bank_has_not_paid_yet_does_not_count(app: Application) -> laravel::Result<()> {
     let story = story().await?;
     let goal = goal(&story, 1, "An extra chapter", 4000).await?;

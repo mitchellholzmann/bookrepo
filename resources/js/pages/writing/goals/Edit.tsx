@@ -14,6 +14,8 @@ interface Props {
         target: number;
         minimum: number;
         currency: string;
+        /** Readers gave to this goal, so its amount stays and it cannot be deleted. */
+        has_money: boolean;
     };
 }
 
@@ -31,17 +33,21 @@ export default function Edit({ story, goal }: Props) {
             <Form action={`${goals}/${goal.id}`} method="put" className="flex max-w-xl flex-col gap-4">
                 {({ errors, processing }) => (
                     <>
-                        <GoalFields goal={goal} currency={goal.currency} errors={errors} />
+                        <GoalFields goal={goal} currency={goal.currency} errors={errors} fixedAmount={goal.has_money} />
                         <SubmitButton processing={processing}>Save</SubmitButton>
                     </>
                 )}
             </Form>
-            <DeleteSection
-                action={`${goals}/${goal.id}`}
-                heading="Delete this goal"
-                warning="A deleted goal cannot be brought back."
-                label="Delete goal"
-            />
+            {goal.has_money ? (
+                <p className="max-w-xl text-sm text-zinc-600">Readers gave to this goal, so it cannot be deleted.</p>
+            ) : (
+                <DeleteSection
+                    action={`${goals}/${goal.id}`}
+                    heading="Delete this goal"
+                    warning="A deleted goal cannot be brought back."
+                    label="Delete goal"
+                />
+            )}
         </AppLayout>
     );
 }

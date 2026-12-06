@@ -1,4 +1,4 @@
-use app::models::{Goal, Role, Story, User, Writer};
+use app::models::{Contribution, Goal, Role, Share, Story, User, Writer};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
@@ -16,6 +16,20 @@ async fn story() -> laravel::Result<(User, Story)> {
 
 async fn goal(story: &Story, position: i32, title: &str) -> laravel::Result<Goal> {
     create!(Goal::factory() { story: story, position: position, title: title }).await
+}
+
+/// Money that a reader gave and that counts for a goal.
+async fn given(goal: &Goal, amount: u32) -> laravel::Result<()> {
+    let contribution = create!(Contribution::factory() { story_id: goal.story_id }).await?;
+
+    create!(Share {
+        contribution_id: contribution.id,
+        goal_id: goal.id,
+        amount: amount,
+    })
+    .await?;
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -289,6 +303,120 @@ async fn the_goals_of_a_story_are_for_its_writer(app: Application) -> laravel::R
         .assert_not_found();
 
     app.assert_database_has("goals", json!({ "id": goal.id, "title": "An extra chapter" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_sees_how_far_each_goal_is(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let reached = create!(Goal::factory() {
+        story: &story,
+        position: 1,
+        title: "A map",
+        funded_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    given(&reached, 5000).await?;
+    let collecting = goal(&story, 2, "An extra chapter").await?;
+    given(&collecting, 1200).await?;
+    given(&collecting, 300).await?;
+    goal(&story, 3, "A side story").await?;
+
+    app.get(format!("/writing/stories/{}/goals", story.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("goals.0.collected", 5000)
+        .equals("goals.0.has_money", true)
+        .has("goals.0.funded_at")
+        .equals("goals.1.collected", 1500)
+        .equals("goals.1.funded_at", json!(null))
+        .equals("goals.1.has_money", true)
+        .equals("goals.2.collected", 0)
+        .equals("goals.2.has_money", false)
+        .has_count("waiting", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_goal_that_readers_gave_to_keeps_its_amount_and_cannot_be_deleted(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let goal = goal(&story, 1, "An extra chapter").await?;
+    given(&goal, 1200).await?;
+    let address = format!("/writing/stories/{}/goals/{}", story.id, goal.id);
+
+    app.get(format!("{address}/edit"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("goal.has_money", true);
+
+    app.put(&address)
+        .acting_as(&user)
+        .form([("title", "An extra chapter"), ("target", "20")])
+        .await
+        .assert_invalid(&["target"]);
+    app.delete(&address).acting_as(&user).await.assert_invalid(&["goal"]);
+
+    // What the goal is called and the least it takes can still change.
+    app.put(&address)
+        .acting_as(&user)
+        .form([("title", "Two extra chapters"), ("target", "50.00"), ("minimum", "3")])
+        .await
+        .assert_session_has("status", "The goal is saved.");
+
+    app.assert_database_has(
+        "goals",
+        json!({ "id": goal.id, "title": "Two extra chapters", "target": 5000, "minimum": 300 }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_goal_that_readers_gave_to_keeps_its_place_in_the_queue(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let reached = create!(Goal::factory() {
+        story: &story,
+        position: 1,
+        title: "A map",
+        funded_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    let collecting = goal(&story, 2, "An extra chapter").await?;
+    given(&collecting, 1200).await?;
+    let side_story = goal(&story, 3, "A side story").await?;
+    let epilogue = goal(&story, 4, "An epilogue").await?;
+    let order = format!("/writing/stories/{}/goal-order", story.id);
+
+    for goals in [
+        json!([collecting.id, reached.id, side_story.id, epilogue.id]),
+        json!([reached.id, side_story.id, collecting.id, epilogue.id]),
+        json!([epilogue.id, collecting.id, side_story.id, reached.id]),
+    ] {
+        app.put(&order)
+            .acting_as(&user)
+            .json(json!({ "goals": goals }))
+            .await
+            .assert_invalid(&["goals"]);
+    }
+
+    app.assert_database_has("goals", json!({ "id": side_story.id, "position": 3 }))
+        .await;
+
+    app.put(&order)
+        .acting_as(&user)
+        .json(json!({ "goals": [reached.id, collecting.id, epilogue.id, side_story.id] }))
+        .await
+        .assert_redirect();
+
+    app.assert_database_has("goals", json!({ "id": epilogue.id, "position": 3 }))
+        .await;
+    app.assert_database_has("goals", json!({ "id": side_story.id, "position": 4 }))
         .await;
 
     Ok(())

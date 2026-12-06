@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::config::payments::Payments;
-use crate::models::{Goal, Story, StoryPolicy, User};
+use crate::models::{Contribution, Goal, Story, StoryPolicy, User};
 use crate::support::money;
 
 #[laravel::input]
@@ -45,7 +45,21 @@ impl WriteGoal {
 pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
     user.authorize(StoryPolicy::update, &story).await?;
 
-    let goals = story.goals().order_by(Goal::position).get().await?;
+    let mut goals = Vec::new();
+
+    for goal in story.goals().order_by(Goal::position).get().await? {
+        goals.push(json!({
+            "id": goal.id,
+            "title": goal.title,
+            "description": goal.description,
+            "target": goal.target,
+            "minimum": goal.minimum,
+            "currency": goal.currency,
+            "collected": goal.collected().await?,
+            "funded_at": goal.funded_at,
+            "has_money": goal.has_money().await?,
+        }));
+    }
 
     head::merge(Head::new().title(format!("Chapter goals · {}", story.title)));
 
@@ -53,19 +67,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, story: Story) -> la
         "writing/goals/Index",
         props! {
             story => json!({ "id": story.id, "title": story.title }),
-            goals => goals
-                .iter()
-                .map(|goal| {
-                    json!({
-                        "id": goal.id,
-                        "title": goal.title,
-                        "description": goal.description,
-                        "target": goal.target,
-                        "minimum": goal.minimum,
-                        "currency": goal.currency,
-                    })
-                })
-                .collect::<Vec<_>>(),
+            goals,
+            waiting => Contribution::waiting_for(&story).await?,
         },
     ))
 }
@@ -106,6 +109,9 @@ pub async fn store(
     })
     .await?;
 
+    // Money that came in above the last goal has waited for this one.
+    story.fill_goals().await?;
+
     Ok(redirect!(index, &story).with("status", "The goal is added."))
 }
 
@@ -125,6 +131,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: 
                 "target": goal.target,
                 "minimum": goal.minimum,
                 "currency": goal.currency,
+                "has_money": goal.has_money().await?,
             }),
         },
     ))
@@ -132,6 +139,10 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story, goal: 
 
 pub async fn update(story: Story, mut goal: Goal, Valid(form): Valid<WriteGoal>) -> laravel::Result<Redirect> {
     let (target, minimum) = form.amounts()?;
+
+    if target != goal.target && goal.has_money().await? {
+        invalid!(target => "Readers gave to this goal, so its amount stays as it is.");
+    }
 
     update!(goal {
         title: form.title,
@@ -147,7 +158,12 @@ pub async fn update(story: Story, mut goal: Goal, Valid(form): Valid<WriteGoal>)
 pub async fn destroy(Authenticated(user): Authenticated<User>, story: Story, goal: Goal) -> laravel::Result<Redirect> {
     user.authorize(StoryPolicy::update, &story).await?;
 
+    if goal.has_money().await? {
+        invalid!(goal => "Readers gave to this goal, so it cannot be deleted.");
+    }
+
     goal.delete().await?;
+    story.fill_goals().await?;
 
     Ok(redirect!(index, &story).with("status", "The goal is deleted."))
 }
