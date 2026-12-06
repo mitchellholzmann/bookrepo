@@ -1,0 +1,241 @@
+use laravel::db;
+use laravel::model::{BelongsTo, Faker, FoundOrCreated, HasMany, IntoCreate, create, factory, model, update};
+use laravel::time::Timestamp;
+
+use crate::events::ContributionReceived;
+use crate::models::{Goal, Payment, Story, User};
+use crate::support::stripe::CheckoutSession;
+
+/// Money that someone gave once for the chapter goals of a story.
+/// What was paid is kept as the payment of the contribution, and the goals it counts for as its shares.
+#[model]
+pub struct Contribution {
+    pub id: u64,
+    pub story_id: u64,
+    /// Empty for someone who was not logged in.
+    pub user_id: Option<u64>,
+    /// What the giver is called. Empty for someone who does not want to be named.
+    pub name: Option<String>,
+    /// Where the receipt goes.
+    pub email: String,
+    pub currency: String,
+    /// The part that counts for no goal yet, in cents. It goes to the next goal that collects.
+    pub waiting: u32,
+    pub stripe_checkout_session_id: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub story: BelongsTo<Story>,
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
+    #[has_many]
+    pub shares: HasMany<Share>,
+}
+
+/// The part of a contribution that counts for one goal, in cents.
+#[model(table = "contribution_shares")]
+pub struct Share {
+    pub id: u64,
+    pub contribution_id: u64,
+    pub goal_id: u64,
+    pub amount: u32,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub contribution: BelongsTo<Contribution>,
+    #[belongs_to]
+    pub goal: BelongsTo<Goal>,
+}
+
+impl Contribution {
+    /// Writes down a contribution from a checkout that Stripe reports as paid, with its payment,
+    /// and counts it for the goals of the story.
+    /// Does nothing for a checkout that is not a paid contribution, and nothing the second time.
+    pub async fn record(checkout: &CheckoutSession) -> laravel::Result<()> {
+        let details = &checkout.metadata;
+        let id = |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<u64>().ok());
+
+        if checkout.mode != "payment"
+            || details.purpose.as_deref() != Some("contribution")
+            || checkout.payment_status.as_deref() != Some("paid")
+        {
+            return Ok(());
+        }
+        let (Some(story_id), Some(amount), Some(currency)) =
+            (id(&details.story_id), checkout.amount_total, &checkout.currency)
+        else {
+            return Ok(());
+        };
+        let Some(story) = Story::find(story_id).await? else {
+            return Ok(());
+        };
+
+        let giver = match id(&details.user_id) {
+            Some(user_id) => User::find(user_id).await?,
+            None => None,
+        };
+        // A reader gets the receipt at the address of their account. Stripe asked anyone else for one.
+        let email = giver.as_ref().map(|giver| giver.email.clone()).or_else(|| {
+            checkout
+                .customer_details
+                .as_ref()
+                .and_then(|customer| customer.email.clone())
+        });
+        let Some(email) = email else {
+            return Ok(());
+        };
+
+        let recorded = db::transaction(async |_| {
+            story.hold_goals().await?;
+
+            let contribution = Self::first_or_create(
+                Self::stripe_checkout_session_id.eq(&checkout.id),
+                create!(Contribution {
+                    story_id: story.id,
+                    user_id: giver.as_ref().map(|giver| giver.id),
+                    name: details.name.clone(),
+                    email: &email,
+                    currency: currency,
+                    waiting: amount,
+                    ..
+                }),
+            )
+            .found_or_created()
+            .await?;
+
+            let FoundOrCreated::Created(contribution) = contribution else {
+                return Ok(None);
+            };
+
+            create!(Payment {
+                user_id: contribution.user_id,
+                writer_id: story.writer_id,
+                contribution_id: Some(contribution.id),
+                amount: amount,
+                currency: currency,
+                stripe_payment_intent_id: checkout.payment_intent.clone(),
+                paid_at: laravel::now().timestamp(),
+            })
+            .await?;
+
+            story.fill_goals().await?;
+
+            Ok(Some(contribution.id))
+        })
+        .await?;
+
+        if let Some(contribution_id) = recorded {
+            ContributionReceived { contribution_id }.dispatch().await?;
+        }
+
+        Ok(())
+    }
+}
+
+impl Goal {
+    /// What readers brought together for this goal so far, in cents.
+    pub async fn collected(&self) -> laravel::Result<u32> {
+        let collected: Option<i64> = self.shares().sum(Share::amount).await?;
+
+        Ok(collected
+            .and_then(|collected| u32::try_from(collected).ok())
+            .unwrap_or_default())
+    }
+}
+
+impl Story {
+    /// The goal that collects: the first one in the queue that readers have not brought together yet.
+    pub async fn collecting_goal(&self) -> laravel::Result<Option<Goal>> {
+        self.goals()
+            .filter(Goal::funded_at.is_null())
+            .order_by(Goal::position)
+            .first()
+            .await
+    }
+
+    /// Counts the money that waits for the goals that still collect, in the order of the queue.
+    /// A goal that gets its whole amount is funded, and what is left over goes on to the next one.
+    pub async fn fill_goals(&self) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            self.hold_goals().await?;
+
+            let goals = self
+                .goals()
+                .filter(Goal::funded_at.is_null())
+                .order_by(Goal::position)
+                .get()
+                .await?;
+            let mut waiting = Contribution::query()
+                .filter(Contribution::story_id.eq(self.id))
+                .filter(Contribution::waiting.gt(0))
+                .order_by(Contribution::id)
+                .get()
+                .await?;
+
+            for mut goal in goals {
+                let mut room = goal.target.saturating_sub(goal.collected().await?);
+
+                for contribution in &mut waiting {
+                    let part = contribution.waiting.min(room);
+
+                    if part == 0 || contribution.currency != goal.currency {
+                        continue;
+                    }
+
+                    create!(Share {
+                        contribution_id: contribution.id,
+                        goal_id: goal.id,
+                        amount: part,
+                    })
+                    .await?;
+                    update!(contribution { waiting -= part }).await?;
+
+                    room -= part;
+                }
+
+                // Only the first goal that is not full collects, so the ones behind it wait.
+                if room > 0 {
+                    break;
+                }
+
+                update!(goal {
+                    funded_at: Some(laravel::now().timestamp())
+                })
+                .await?;
+            }
+
+            Ok(())
+        })
+        .await
+    }
+
+    /// Lets one request at a time count money for the goals of this story, until its transaction is over.
+    /// Two payments that come in together would otherwise both fill the same room in a goal.
+    async fn hold_goals(&self) -> laravel::Result<()> {
+        Self::query()
+            .filter(Self::id.eq(self.id))
+            .lock_for_update()
+            .first()
+            .await?;
+
+        Ok(())
+    }
+}
+
+#[factory(Contribution)]
+pub struct ContributionFactory;
+
+impl ContributionFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Contribution> {
+        create!(Contribution {
+            story: Story::factory(),
+            name: Some(fake.name()),
+            email: fake.email(),
+            currency: "usd",
+            waiting: 0_u32,
+            stripe_checkout_session_id: format!("cs_test_{}", fake.uuid()),
+        })
+    }
+}

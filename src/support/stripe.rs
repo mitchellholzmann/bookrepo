@@ -54,7 +54,8 @@ pub struct CustomerDetails {
 /// What this site wrote on the checkout of something that is paid once.
 #[derive(Default, Deserialize)]
 pub struct CheckoutMetadata {
-    /// `donation` for a donation and `purchase` for a chapter or a story. Other checkouts leave it out.
+    /// `donation` for a donation, `purchase` for a chapter or a story and `contribution` for
+    /// the chapter goals of a story. Other checkouts leave it out.
     pub purpose: Option<String>,
     pub writer_id: Option<String>,
     pub story_id: Option<String>,
@@ -72,6 +73,17 @@ pub struct NewDonation<'a> {
     pub giver: Option<&'a User>,
     pub name: Option<&'a str>,
     pub message: Option<&'a str>,
+    pub amount: u32,
+    pub currency: &'a str,
+    pub return_url: &'a str,
+}
+
+/// A contribution to the chapter goals of a story that someone is about to pay for.
+pub struct NewContribution<'a> {
+    pub story: &'a Story,
+    pub giver: Option<&'a User>,
+    /// Left out for someone who does not want to be named.
+    pub name: Option<&'a str>,
     pub amount: u32,
     pub currency: &'a str,
     pub return_url: &'a str,
@@ -601,6 +613,28 @@ pub async fn start_donation_checkout(donation: &NewDonation<'_>) -> laravel::Res
     }
     if let Some(message) = donation.message {
         form.push(("metadata[message]", message.to_string()));
+    }
+
+    start_checkout(form).await
+}
+
+/// Starts a checkout, shown inside a page of the site, for a contribution that is paid once.
+/// The goals are not named, because money that a goal has no room for goes on to the next one.
+pub async fn start_contribution_checkout(contribution: &NewContribution<'_>) -> laravel::Result<CheckoutSession> {
+    let mut form = one_payment(
+        format!("Chapter goals of {}", contribution.story.title),
+        contribution.amount,
+        contribution.currency,
+        contribution.return_url,
+        // Stripe asks someone who is not logged in for their email address.
+        contribution.giver,
+    );
+
+    form.push(("metadata[purpose]", "contribution".to_string()));
+    form.push(("metadata[story_id]", contribution.story.id.to_string()));
+
+    if let Some(name) = contribution.name {
+        form.push(("metadata[name]", name.to_string()));
     }
 
     start_checkout(form).await

@@ -5,7 +5,9 @@ use laravel::url;
 use serde::Serialize;
 
 use crate::http::handlers::{payment_method, payments, receipts, stories, support, writers, writing};
-use crate::models::{ChapterLine, Donation, Ending, Membership, Payment, Purchase, Refund, Story, User, Writer};
+use crate::models::{
+    ChapterLine, Contribution, Donation, Ending, Membership, Payment, Purchase, Refund, Story, User, Writer,
+};
 use crate::support::money;
 
 pub mod smtp;
@@ -53,7 +55,7 @@ impl NewChapters {
 }
 
 /// Tells someone that their payment came through: for a month of a membership, as a donation,
-/// or for a chapter or a story they bought.
+/// for a chapter or a story they bought, or for the chapter goals of a story.
 #[derive(Mailable)]
 #[mail(subject = "Your receipt for {amount} to {writer}")]
 pub struct PaymentReceipt {
@@ -68,7 +70,7 @@ pub struct PaymentReceipt {
     pub number: Option<String>,
     /// A signed link, because someone who gave without an account cannot log in.
     pub receipt_url: String,
-    /// Where to read what was bought.
+    /// Where to read what was bought, or the story that was given to.
     pub read_url: Option<String>,
     /// Only for someone with an account.
     pub payments_url: Option<String>,
@@ -107,7 +109,7 @@ struct PaidFor {
     summary: String,
     /// What was paid for, as a line next to the amount.
     line: String,
-    /// Where to read what was bought.
+    /// Where to read what was bought, or the story that was given to.
     read_url: Option<String>,
 }
 
@@ -137,6 +139,23 @@ impl PaidFor {
                     line: format!("{}, the whole story", story.title),
                     read_url: Some(route!(stories::show, story)?),
                 },
+            });
+        }
+
+        if let Some(contribution) = payment.contribution_id {
+            let contribution = Contribution::query()
+                .with(Contribution::story)
+                .find_or_fail(contribution)
+                .await?;
+            let story: &Story = &contribution.story;
+
+            return Ok(Self {
+                summary: format!(
+                    "Your contribution to the chapter goals of {} came through.",
+                    story.title
+                ),
+                line: format!("Chapter goals of {}", story.title),
+                read_url: Some(route!(stories::show, story)?),
             });
         }
 

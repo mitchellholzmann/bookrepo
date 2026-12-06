@@ -1,5 +1,6 @@
 mod access_grant;
 mod chapter;
+mod contribution;
 mod donation;
 mod goal;
 mod membership;
@@ -18,6 +19,7 @@ mod writer;
 
 pub use access_grant::{AccessGrant, AccessGrantFactory};
 pub use chapter::{Chapter, ChapterAccess, ChapterFactory, ChapterLine};
+pub use contribution::{Contribution, ContributionFactory, Share};
 pub use donation::{Donation, DonationFactory, DonationLine};
 pub use goal::{Goal, GoalFactory};
 pub use membership::{Ending, Membership, MembershipFactory, MembershipPolicy, MembershipState};

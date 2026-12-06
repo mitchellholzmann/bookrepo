@@ -11,11 +11,13 @@ interface Payment {
     paid_at: string;
     /** Set when the payment is a donation. */
     donation_id: number | null;
-    /** Set when the payment is for something that was bought. A payment that is neither is for a membership. */
+    /** Set when the payment is for something that was bought. */
     purchase_id: number | null;
+    /** Set when the payment is for the chapter goals of a story. A payment that is none of these is for a membership. */
+    contribution_id: number | null;
     /** The pen name of the writer the money went to. */
     writer: string;
-    /** The title of the story that was bought, or of the story the bought chapter is from. */
+    /** The title of the story that was bought, that the bought chapter is from, or that has the goals. */
     story: string | null;
     /** The title of the chapter that was bought. */
     chapter: string | null;
@@ -45,6 +47,10 @@ function purpose(payment: Payment) {
         return payment.chapter === null
             ? `for the story ${payment.story}`
             : `for the chapter ${payment.chapter} of ${payment.story}`;
+    }
+
+    if (payment.contribution_id !== null) {
+        return `for the chapter goals of ${payment.story}`;
     }
 
     return `for your membership of ${payment.writer}`;

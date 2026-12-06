@@ -26,6 +26,12 @@ pub struct DonationReceived {
     pub donation_id: u64,
 }
 
+/// Someone paid for a contribution to the chapter goals of a story.
+#[derive(Event)]
+pub struct ContributionReceived {
+    pub contribution_id: u64,
+}
+
 /// A reader paid for a chapter or a whole story.
 #[derive(Event)]
 pub struct PurchasePaid {

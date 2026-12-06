@@ -24,6 +24,17 @@ pub fn routes(route: &mut Router) {
     route.get("/blog", posts::index);
     route.get("/blog/{post:slug}", posts::show);
     route.get("/stories/{story:slug}", stories::show);
+    route.get(
+        "/stories/{story:slug}/contributions/create",
+        stories::contributions::create,
+    );
+    route
+        .post("/stories/{story:slug}/contributions", stories::contributions::store)
+        .middleware(Throttle::per_minute(6).bucket("contribution"));
+    route.get(
+        "/stories/{story:slug}/contributions/{checkout}",
+        stories::contributions::show,
+    );
     route
         .get("/stories/{story:slug}/chapters/{chapter}", stories::chapters::show)
         .scope_bindings();

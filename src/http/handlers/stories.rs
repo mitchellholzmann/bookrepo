@@ -9,6 +9,7 @@ use crate::config::services::Stripe;
 use crate::models::{Purchase, Story, User, Writer};
 
 pub mod chapters;
+pub mod contributions;
 pub mod follow;
 pub mod followers;
 pub mod purchase;
@@ -63,6 +64,17 @@ pub async fn show(
         None => false,
     };
     let price = story.price_of_story().filter(|_| config.is_set() && !bought);
+    // The goal readers can give to now.
+    let goal = match story.collecting_goal().await? {
+        Some(goal) if config.is_set() => Some(json!({
+            "title": goal.title,
+            "description": goal.description,
+            "target": goal.target,
+            "collected": goal.collected().await?,
+            "currency": goal.currency,
+        })),
+        _ => None,
+    };
 
     head::merge(Head::new().title(&story.title));
 
@@ -81,6 +93,7 @@ pub async fn show(
             following,
             bought,
             offer => price.map(|price| json!({ "price": price, "currency": payments.currency() })),
+            goal,
         },
     ))
 }

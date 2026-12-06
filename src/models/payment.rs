@@ -1,26 +1,27 @@
 use laravel::auth::policy;
-use laravel::db::{self, Builder, col};
+use laravel::db::{self, Builder, Condition, col};
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use spatie_permission::HasRoles;
 
-use crate::models::{Donation, Membership, Purchase, Role, User, Writer};
+use crate::models::{Contribution, Donation, Membership, Purchase, Role, User, Writer};
 use crate::support::stripe::{self, Invoice};
 
 /// Money that someone paid and that Stripe collected: for a month of a membership, as a donation,
-/// or for a chapter or a story that was bought.
+/// for a chapter or a story that was bought, or for the chapter goals of a story.
 /// A payment is written once and never changed.
 #[model]
 pub struct Payment {
     pub id: u64,
-    /// Empty for a donation by someone who was not logged in.
+    /// Empty for a donation or a contribution by someone who was not logged in.
     pub user_id: Option<u64>,
     /// The writer the money is for.
     pub writer_id: u64,
     pub membership_id: Option<u64>,
     pub donation_id: Option<u64>,
     pub purchase_id: Option<u64>,
+    pub contribution_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
     /// Stripe makes an invoice for a month of a membership.
@@ -43,6 +44,8 @@ pub struct Payment {
     pub donation: BelongsTo<Option<Donation>>,
     #[belongs_to]
     pub purchase: BelongsTo<Option<Purchase>>,
+    #[belongs_to]
+    pub contribution: BelongsTo<Option<Contribution>>,
 }
 
 impl Payment {
@@ -185,14 +188,16 @@ pub struct PaymentLine {
     pub id: u64,
     /// Set when the payment is a donation.
     pub donation_id: Option<u64>,
-    /// Set when the payment is for something that was bought. A payment that is neither is for a membership.
+    /// Set when the payment is for something that was bought.
     pub purchase_id: Option<u64>,
+    /// Set when the payment is for the chapter goals of a story. A payment that is none of these is for a membership.
+    pub contribution_id: Option<u64>,
     pub amount: u32,
     pub currency: String,
     pub paid_at: Timestamp,
     /// The pen name of the writer the money went to.
     pub writer: String,
-    /// The title of the story that was bought, or of the story the bought chapter is from.
+    /// The title of the story that was bought, that the bought chapter is from, or that has the goals.
     pub story: Option<String>,
     /// The title of the chapter that was bought.
     pub chapter: Option<String>,
@@ -208,7 +213,11 @@ impl PaymentLine {
         db::table("payments")
             .join("writers", col("writers.id").eq(col("payments.writer_id")))
             .left_join("purchases", col("purchases.id").eq(col("payments.purchase_id")))
-            .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
+            .left_join(
+                "contributions",
+                col("contributions.id").eq(col("payments.contribution_id")),
+            )
+            .left_join("stories", of_the_story())
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
             .left_join(
                 db::sub(refunded(), "refunded"),
@@ -218,6 +227,7 @@ impl PaymentLine {
                 "payments.id",
                 "payments.donation_id",
                 "payments.purchase_id",
+                "payments.contribution_id",
                 "payments.amount",
                 "payments.currency",
                 "payments.paid_at",
@@ -231,6 +241,11 @@ impl PaymentLine {
             .order_by(col("payments.paid_at").desc())
             .order_by(col("payments.id").desc())
     }
+}
+
+/// Joins the story a payment has to do with: the one that was bought from, or the one with the goals.
+fn of_the_story() -> Condition {
+    col("stories.id").eq(col("purchases.story_id")) | col("stories.id").eq(col("contributions.story_id"))
 }
 
 /// What went back of each payment, and when the last of it did.
@@ -259,8 +274,12 @@ pub struct ReceivedLine {
     pub donation_id: Option<u64>,
     /// The name the giver of a donation left, when they left one.
     pub giver: Option<String>,
-    /// Set when the payment is for something that was bought. A payment that is neither is for a membership.
+    /// Set when the payment is for something that was bought.
     pub purchase_id: Option<u64>,
+    /// Set when the payment is for the chapter goals of a story. A payment that is none of these is for a membership.
+    pub contribution_id: Option<u64>,
+    /// The name of whoever gave for the goals, unless they did not want to be named.
+    pub contributor: Option<String>,
     /// The tier the membership has now.
     pub tier: Option<String>,
     pub story: Option<String>,
@@ -279,13 +298,19 @@ impl ReceivedLine {
             // A giver chooses the name the writer sees, so the name of their account is left out.
             .left_join(
                 "users",
-                col("users.id").eq(col("payments.user_id")) & col("payments.donation_id").is_null(),
+                col("users.id").eq(col("payments.user_id"))
+                    & col("payments.donation_id").is_null()
+                    & col("payments.contribution_id").is_null(),
             )
             .left_join("donations", col("donations.id").eq(col("payments.donation_id")))
             .left_join("memberships", col("memberships.id").eq(col("payments.membership_id")))
             .left_join("tiers", col("tiers.id").eq(col("memberships.tier_id")))
             .left_join("purchases", col("purchases.id").eq(col("payments.purchase_id")))
-            .left_join("stories", col("stories.id").eq(col("purchases.story_id")))
+            .left_join(
+                "contributions",
+                col("contributions.id").eq(col("payments.contribution_id")),
+            )
+            .left_join("stories", of_the_story())
             .left_join("chapters", col("chapters.id").eq(col("purchases.chapter_id")))
             .left_join(
                 db::sub(refunded(), "refunded"),
@@ -301,6 +326,8 @@ impl ReceivedLine {
                 "payments.donation_id",
                 "donations.name as giver",
                 "payments.purchase_id",
+                "payments.contribution_id",
+                "contributions.name as contributor",
                 "tiers.name as tier",
                 "stories.title as story",
                 "chapters.title as chapter",

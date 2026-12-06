@@ -16,8 +16,12 @@ export interface ReceivedPayment {
     donation_id: number | null;
     /** The name the giver of a donation left, when they left one. */
     giver: string | null;
-    /** Set when the payment is for something that was bought. A payment that is neither is for a membership. */
+    /** Set when the payment is for something that was bought. */
     purchase_id: number | null;
+    /** Set when the payment is for the chapter goals of a story. A payment that is none of these is for a membership. */
+    contribution_id: number | null;
+    /** The name of whoever gave for the goals, unless they did not want to be named. */
+    contributor: string | null;
     tier: string | null;
     story: string | null;
     chapter: string | null;
@@ -38,6 +42,10 @@ export function payer(payment: ReceivedPayment) {
         return payment.giver ?? 'someone who left no name';
     }
 
+    if (payment.contribution_id !== null) {
+        return payment.contributor ?? 'someone who left no name';
+    }
+
     return payment.reader ?? 'a reader';
 }
 
@@ -50,6 +58,10 @@ export function paidFor(payment: ReceivedPayment) {
         return payment.chapter === null
             ? `${payment.story}, the whole story`
             : `${payment.story}, chapter ${payment.chapter}`;
+    }
+
+    if (payment.contribution_id !== null) {
+        return `Chapter goals of ${payment.story}`;
     }
 
     return `Membership, tier ${payment.tier}`;

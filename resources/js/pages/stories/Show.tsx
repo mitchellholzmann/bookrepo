@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 
 import Cover from '../../components/Cover';
 import FollowButton from '../../components/FollowButton';
+import GoalProgress from '../../components/GoalProgress';
 import AppLayout from '../../layouts/AppLayout';
 import { formatDate } from '../../lib/dates';
 import { lockNote, type Lock } from '../../lib/locks';
@@ -31,9 +32,17 @@ interface Props {
     bought: boolean;
     /** What the whole story costs, when it is sold and the reader does not have it yet. */
     offer: { price: number; currency: string } | null;
+    /** The chapter goal readers can give to now, when there is one. */
+    goal: {
+        title: string;
+        description: string | null;
+        target: number;
+        collected: number;
+        currency: string;
+    } | null;
 }
 
-export default function Show({ story, writer, chapters, following, bought, offer }: Props) {
+export default function Show({ story, writer, chapters, following, bought, offer, goal }: Props) {
     return (
         <AppLayout>
             <div className="flex items-start gap-6">
@@ -62,6 +71,36 @@ export default function Show({ story, writer, chapters, following, bought, offer
                 </div>
             </div>
             {story.synopsis && <p className="whitespace-pre-line text-zinc-700">{story.synopsis}</p>}
+            {goal && (
+                <section
+                    aria-labelledby="goal-heading"
+                    className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-4"
+                >
+                    <div className="flex flex-col gap-1">
+                        <p className="text-sm text-zinc-600">Chapter goal</p>
+                        <h2 id="goal-heading" className="text-lg font-semibold tracking-tight">
+                            {goal.title}
+                        </h2>
+                    </div>
+                    {goal.description && (
+                        <p className="max-w-xl text-sm break-words whitespace-pre-line text-zinc-700">
+                            {goal.description}
+                        </p>
+                    )}
+                    <GoalProgress
+                        label={`Progress of ${goal.title}`}
+                        collected={goal.collected}
+                        target={goal.target}
+                        currency={goal.currency}
+                    />
+                    <Link
+                        href={`/stories/${story.slug}/contributions/create`}
+                        className="self-start rounded-md border border-zinc-900 px-4 py-2 text-sm font-medium outline-offset-2 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-900"
+                    >
+                        Contribute
+                    </Link>
+                </section>
+            )}
             <section aria-labelledby="chapters-heading" className="flex flex-col gap-4">
                 <h2 id="chapters-heading" className="text-lg font-semibold tracking-tight">
                     Chapters

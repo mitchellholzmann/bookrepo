@@ -2,9 +2,12 @@ use laravel::event::{Event, listener};
 use laravel::mail;
 use laravel::prelude::*;
 
-use crate::events::{DonationReceived, ExampleEvent, MembershipEnded, MembershipFellBehind, PurchasePaid, RefundGiven};
+use crate::events::{
+    ContributionReceived, DonationReceived, ExampleEvent, MembershipEnded, MembershipFellBehind, PurchasePaid,
+    RefundGiven,
+};
 use crate::mail::{DonationArrived, MembershipOver, PaymentFailed, PaymentReceipt, PaymentRefunded};
-use crate::models::{Donation, Membership, Payment, Purchase, Refund, Tier, Writer};
+use crate::models::{Contribution, Donation, Membership, Payment, Purchase, Refund, Tier, Writer};
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
@@ -75,6 +78,21 @@ pub async fn tell_the_writer_about_a_donation(event: Event<DonationReceived>) ->
 
     mail::to(&writer.user)
         .queue(DonationArrived::new(&donation, &payment)?)
+        .await?;
+
+    Ok(())
+}
+
+#[listener]
+pub async fn send_the_giver_of_a_contribution_a_receipt(event: Event<ContributionReceived>) -> laravel::Result<()> {
+    let contribution = Contribution::find_or_fail(event.contribution_id).await?;
+    let payment = Payment::query()
+        .filter(Payment::contribution_id.eq(contribution.id))
+        .first_or_fail()
+        .await?;
+
+    mail::to(contribution.email.as_str())
+        .queue(PaymentReceipt::new(&payment).await?)
         .await?;
 
     Ok(())
