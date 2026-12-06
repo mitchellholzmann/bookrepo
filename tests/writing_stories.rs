@@ -1,4 +1,4 @@
-use app::models::{Role, Story, User, Writer};
+use app::models::{Role, Story, StoryStatus, User, Writer};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
@@ -110,6 +110,102 @@ async fn a_story_needs_a_title(app: Application) -> laravel::Result<()> {
         .assert_invalid(&["title"]);
 
     app.assert_database_count("stories", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_sees_their_story_in_the_form(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let story = create!(Story::factory() {
+        writer: &writer,
+        title: "The Lighthouse",
+        synopsis: "A keeper finds a letter.",
+    })
+    .await?;
+
+    app.get(format!("/writing/stories/{}/edit", story.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/stories/Edit")
+        .equals("story.id", story.id)
+        .equals("story.title", "The Lighthouse")
+        .equals("story.synopsis", "A keeper finds a letter.")
+        .equals("story.status", "ongoing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_change_their_story(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let story = create!(Story::factory() { writer: &writer, title: "The Lighthouse" }).await?;
+
+    app.put(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .form([
+            ("title", "The Last Lighthouse"),
+            ("synopsis", "The keeper leaves."),
+            ("status", "completed"),
+        ])
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}/edit", story.id))
+        .assert_session_has("status", "Your story is saved.");
+
+    app.assert_database_has(
+        "stories",
+        json!({
+            "id": story.id,
+            "title": "The Last Lighthouse",
+            "slug": "the-lighthouse",
+            "synopsis": "The keeper leaves.",
+            "status": "completed",
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_story_cannot_get_an_unknown_status(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let mut story = create!(Story::factory() { writer: &writer }).await?;
+
+    app.put(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .from(&format!("/writing/stories/{}/edit", story.id))
+        .form([("title", "The Lighthouse"), ("status", "abandoned")])
+        .await
+        .assert_invalid(&["status"]);
+
+    story.refresh().await?;
+
+    assert_eq!(story.status, StoryStatus::Ongoing);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_change_the_story_of_another_writer(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+    let mut story = create!(Story::factory() { title: "The Lighthouse" }).await?;
+
+    app.get(format!("/writing/stories/{}/edit", story.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.put(format!("/writing/stories/{}", story.id))
+        .acting_as(&user)
+        .form([("title", "Stolen"), ("status", "completed")])
+        .await
+        .assert_forbidden();
+
+    story.refresh().await?;
+
+    assert_eq!(story.title, "The Lighthouse");
 
     Ok(())
 }

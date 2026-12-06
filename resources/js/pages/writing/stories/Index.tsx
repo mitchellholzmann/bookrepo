@@ -29,7 +29,12 @@ export default function Index({ stories }: Props) {
                 <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
                     {stories.map((story) => (
                         <li key={story.id} className="flex items-center justify-between gap-6 px-4 py-3">
-                            <span className="font-medium">{story.title}</span>
+                            <Link
+                                href={`/writing/stories/${story.id}/edit`}
+                                className="font-medium underline-offset-4 hover:underline"
+                            >
+                                {story.title}
+                            </Link>
                             <span className="shrink-0 text-sm text-zinc-600">{storyStatusLabels[story.status]}</span>
                         </li>
                     ))}

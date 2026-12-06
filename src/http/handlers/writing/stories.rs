@@ -1,10 +1,10 @@
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Story, User};
+use crate::models::{Story, StoryPolicy, StoryStatus, User};
 
 #[laravel::input(fills = Story)]
 #[validate(authenticated)]
@@ -13,6 +13,16 @@ pub struct NewStory {
     title: String,
     #[validate(max_length(2000))]
     synopsis: Option<String>,
+}
+
+#[laravel::input(fills = Story)]
+#[validate(authorize(StoryPolicy::update, route("story")))]
+pub struct EditStory {
+    #[validate(required, max_length(255))]
+    title: String,
+    #[validate(max_length(2000))]
+    synopsis: Option<String>,
+    status: StoryStatus,
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -47,4 +57,28 @@ pub async fn store(
     create!(writer.stories() { ..form }).await?;
 
     Ok(redirect!(index).with("status", "Your story is created."))
+}
+
+pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> laravel::Result<Page> {
+    user.authorize(StoryPolicy::update, &story).await?;
+
+    head::merge(Head::new().title(&story.title));
+
+    Ok(inertia::render(
+        "writing/stories/Edit",
+        props! {
+            story => json!({
+                "id": story.id,
+                "title": story.title,
+                "synopsis": story.synopsis,
+                "status": story.status,
+            }),
+        },
+    ))
+}
+
+pub async fn update(mut story: Story, Valid(form): Valid<EditStory>) -> laravel::Result<Redirect> {
+    update!(story { ..form }).await?;
+
+    Ok(redirect!(edit, &story).with("status", "Your story is saved."))
 }
