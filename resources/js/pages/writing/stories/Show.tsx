@@ -64,6 +64,14 @@ export default function Show({ story, chapters }: Props) {
                             Chapter goals
                         </Link>
                     </p>
+                    <p className="text-sm">
+                        <Link
+                            href={`/writing/stories/${story.id}/books`}
+                            className="font-medium underline underline-offset-4"
+                        >
+                            Books
+                        </Link>
+                    </p>
                 </div>
             </div>
             <section aria-labelledby="chapters-heading" className="flex flex-col gap-4">

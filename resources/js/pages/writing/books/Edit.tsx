@@ -1,0 +1,50 @@
+import { Form, Link } from '@inertiajs/react';
+
+import BookFields, { type BookChapter } from '../../../components/BookFields';
+import DeleteSection from '../../../components/DeleteSection';
+import SubmitButton from '../../../components/SubmitButton';
+import AppLayout from '../../../layouts/AppLayout';
+
+interface Props {
+    story: { id: number; title: string };
+    book: {
+        id: number;
+        title: string;
+        price: number;
+        first_chapter_id: number | null;
+        last_chapter_id: number | null;
+        on_sale: boolean;
+        cover_url: string | null;
+    };
+    chapters: BookChapter[];
+    currency: string;
+}
+
+export default function Edit({ story, book, chapters, currency }: Props) {
+    const books = `/writing/stories/${story.id}/books`;
+
+    return (
+        <AppLayout>
+            <p className="text-sm">
+                <Link href={books} className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
+                    Books of {story.title}
+                </Link>
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight">{book.title}</h1>
+            <Form action={`${books}/${book.id}`} method="put" className="flex max-w-xl flex-col gap-4">
+                {({ errors, processing }) => (
+                    <>
+                        <BookFields book={book} chapters={chapters} currency={currency} errors={errors} />
+                        <SubmitButton processing={processing}>Save</SubmitButton>
+                    </>
+                )}
+            </Form>
+            <DeleteSection
+                action={`${books}/${book.id}`}
+                heading="Delete this book"
+                warning="A deleted book cannot be brought back."
+                label="Delete book"
+            />
+        </AppLayout>
+    );
+}
