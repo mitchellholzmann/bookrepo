@@ -17,13 +17,14 @@ What works today:
 - Admin and writer roles
 - A writer profile with a pen name, a bio and an avatar, shown on its own public page
 - A home page that presents the site's writer
-- Stories with a cover, and chapters that are written in an editor and can be put in another order. Only the writer sees them for now
+- Stories with a cover, and chapters that are written in an editor and can be put in another order
+- Chapters as a draft, scheduled for a time, or published. Only the writer sees stories and chapters for now
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
-- Drafts and scheduled chapters, blog posts, and importing from Word
+- Blog posts and importing from Word
 - Pages for reading, following a story and getting an email when a new chapter is out
 - Early access, so supporters can read new chapters before everyone else
 - Memberships, one-off donations and buying a single chapter or story, paid through Stripe
