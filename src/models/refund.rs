@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::model::{BelongsTo, Faker, FoundOrCreated, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::Payment;
+use crate::models::{Membership, Payment};
 use crate::support::stripe;
 
 /// Money that went back to the person who paid it. A refund is a record of its own:
@@ -69,6 +69,18 @@ impl Refund {
     async fn take_back_what_was_paid_for(payment: &Payment) -> laravel::Result<()> {
         if let Some(mut purchase) = payment.purchase().first().await? {
             purchase.take_back().await?;
+        }
+
+        // A reader does not keep a month they got back. A payment for an earlier month
+        // was for time that is over, so its refund changes nothing.
+        if let Some(membership) = payment.membership().first().await?
+            && membership.runs()
+            && membership
+                .newest_payment()
+                .await?
+                .is_some_and(|newest| newest.id == payment.id)
+        {
+            Membership::sync(&stripe::end_subscription(&membership.stripe_subscription_id).await?).await?;
         }
 
         Ok(())

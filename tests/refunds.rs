@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use app::jobs::RecordRefund;
-use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, User, Writer};
+use app::models::{Chapter, Donation, Membership, Payment, Purchase, Refund, ReleaseMode, Story, Tier, User, Writer};
+use laravel::http::Method;
 use laravel::http::client::{self, HttpFake};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::Value;
@@ -30,19 +31,6 @@ async fn donation() -> laravel::Result<Payment> {
         stripe_payment_intent_id: Some("pi_gift".to_string()),
         paid_at: laravel::now().minus(2.days()).timestamp(),
         ..
-    })
-    .await
-}
-
-/// A month of a membership that a reader paid. Stripe knows its invoice as `in_month`.
-async fn month() -> laravel::Result<Payment> {
-    let reader = User::factory().create().await?;
-    let membership = create!(Membership::factory() { user: &reader }).await?;
-
-    create!(Payment::factory() {
-        user: &reader,
-        membership: &membership,
-        stripe_invoice_id: "in_month",
     })
     .await
 }
@@ -103,6 +91,68 @@ async fn opens(app: &Application, reader: &User, chapter: &Chapter, component: &
         .component(component);
 }
 
+/// A reader who has the tier Patron of Ada Quill as `sub_ben` and paid for two months of it.
+/// Stripe knows the payment for the first month as `pi_first` and the one for this month as `pi_newest`.
+async fn member() -> laravel::Result<(User, Tier, Membership)> {
+    let reader = User::factory().create().await?;
+    let writer = create!(Writer::factory() { pen_name: "Ada Quill" }).await?;
+    let tier = create!(Tier::factory() { writer: &writer, name: "Patron" }).await?;
+    let membership = create!(Membership::factory() {
+        user: &reader,
+        tier: &tier,
+        stripe_subscription_id: "sub_ben",
+    })
+    .await?;
+
+    for (invoice, days_ago) in [("in_first", 32), ("in_newest", 2)] {
+        create!(Payment::factory() {
+            user: &reader,
+            writer: &writer,
+            membership: &membership,
+            stripe_invoice_id: invoice,
+            paid_at: laravel::now().minus(days_ago.days()).timestamp(),
+        })
+        .await?;
+    }
+
+    Ok((reader, tier, membership))
+}
+
+/// Stripe around the membership `sub_ben`: which invoice each of its two payments paid,
+/// and the subscription as it is once it has been ended.
+fn stripe_with_a_membership(reader: &User, tier: &Tier) -> HttpFake {
+    let now = laravel::now().timestamp().as_second();
+    let paid = |invoice: &str| json!({ "object": "list", "has_more": false, "data": [{ "id": "inpay_test", "invoice": invoice, "status": "paid" }] });
+
+    client::fake()
+        .with("api.stripe.com/v1/invoice_payments*pi_first*", paid("in_first"))
+        .with("api.stripe.com/v1/invoice_payments*pi_newest*", paid("in_newest"))
+        .with(
+            "api.stripe.com/v1/subscriptions/sub_ben",
+            json!({
+                "id": "sub_ben",
+                "status": "canceled",
+                "cancel_at_period_end": false,
+                "ended_at": now,
+                "metadata": { "user_id": reader.id.to_string(), "tier_id": tier.id.to_string() },
+                "items": { "data": [{
+                    "id": "si_ben",
+                    "current_period_start": now - 2 * 86_400,
+                    "current_period_end": now + 28 * 86_400,
+                    "price": { "unit_amount": 500, "currency": "usd" },
+                }] },
+            }),
+        )
+        .prevent_stray_requests()
+}
+
+fn ended_at_stripe(http: &HttpFake) -> usize {
+    http.sent()
+        .iter()
+        .filter(|request| request.method() == Method::DELETE && request.url().ends_with("/v1/subscriptions/sub_ben"))
+        .count()
+}
+
 /// A refund of a payment, as Stripe reports it.
 fn refund(id: &str, payment_intent: &str, amount: u32, status: &str) -> Value {
     json!({
@@ -119,18 +169,9 @@ fn refund(id: &str, payment_intent: &str, amount: u32, status: &str) -> Value {
     })
 }
 
-/// Stripe, saying which invoice the payment `pi_month` paid. It knows no invoice for any other payment.
+/// Stripe, knowing no invoice for any payment.
 fn stripe() -> HttpFake {
     client::fake()
-        .with(
-            "api.stripe.com/v1/invoice_payments*pi_month*",
-            json!({ "object": "list", "has_more": false, "data": [{
-                "id": "inpay_test",
-                "invoice": "in_month",
-                "payment": { "type": "payment_intent", "payment_intent": "pi_month" },
-                "status": "paid",
-            }] }),
-        )
         .with(
             "api.stripe.com/v1/invoice_payments*",
             json!({ "object": "list", "has_more": false, "data": [] }),
@@ -182,19 +223,23 @@ async fn a_refund_that_stripe_reports_is_kept_with_its_payment(app: Application)
 
 #[laravel::test(app = taking_payments)]
 async fn the_refund_of_a_month_of_a_membership_is_found_through_its_invoice(app: Application) -> laravel::Result<()> {
-    let payment = month().await?;
-    let http = stripe();
+    let (reader, tier, _) = member().await?;
+    let http = stripe_with_a_membership(&reader, &tier);
+    let first_month = Payment::query()
+        .filter(Payment::stripe_invoice_id.eq("in_first"))
+        .first_or_fail()
+        .await?;
 
-    report(&app, "refund.created", refund("re_month", "pi_month", 500, "succeeded")).await;
+    report(&app, "refund.created", refund("re_first", "pi_first", 500, "succeeded")).await;
 
     app.assert_database_has(
         "refunds",
-        json!({ "payment_id": payment.id, "amount": 500, "stripe_refund_id": "re_month" }),
+        json!({ "payment_id": first_month.id, "amount": 500, "stripe_refund_id": "re_first" }),
     )
     .await;
     http.assert_sent(|request| {
         request.url().contains("/v1/invoice_payments")
-            && request.url().contains("pi_month")
+            && request.url().contains("pi_first")
             && request.url().contains("status=paid")
     });
 
@@ -297,6 +342,64 @@ async fn what_was_bought_stays_until_all_of_its_payment_is_given_back(app: Appli
     report(&app, "refund.created", refund("re_rest", "pi_buy", 1000, "succeeded")).await;
 
     opens(&app, &reader, &chapters[1], "stories/chapters/Locked").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_membership_ends_when_its_newest_payment_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, tier, mut membership) = member().await?;
+    let http = stripe_with_a_membership(&reader, &tier);
+
+    report(
+        &app,
+        "refund.created",
+        refund("re_newest", "pi_newest", 500, "succeeded"),
+    )
+    .await;
+
+    assert_eq!(ended_at_stripe(&http), 1);
+
+    membership.refresh().await?;
+    assert_eq!(membership.status, "canceled");
+    assert!(membership.ended_at.is_some());
+    assert!(reader.tier_with(tier.writer_id).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_membership_goes_on_when_an_earlier_payment_or_a_part_is_given_back(app: Application) -> laravel::Result<()> {
+    let (reader, tier, mut membership) = member().await?;
+    let http = stripe_with_a_membership(&reader, &tier);
+
+    report(&app, "refund.created", refund("re_first", "pi_first", 500, "succeeded")).await;
+    report(&app, "refund.created", refund("re_part", "pi_newest", 200, "succeeded")).await;
+
+    assert_eq!(ended_at_stripe(&http), 0);
+    app.assert_database_count("refunds", 2).await;
+
+    membership.refresh().await?;
+    assert_eq!(membership.status, "active");
+
+    Ok(())
+}
+
+#[laravel::test(app = taking_payments)]
+async fn a_membership_that_has_ended_is_left_alone(app: Application) -> laravel::Result<()> {
+    let (reader, tier, mut membership) = member().await?;
+    update!(membership { status: "canceled" }).await?;
+    let http = stripe_with_a_membership(&reader, &tier);
+
+    report(
+        &app,
+        "refund.created",
+        refund("re_newest", "pi_newest", 500, "succeeded"),
+    )
+    .await;
+
+    assert_eq!(ended_at_stripe(&http), 0);
+    app.assert_database_count("refunds", 1).await;
 
     Ok(())
 }

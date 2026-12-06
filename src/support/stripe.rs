@@ -432,6 +432,18 @@ async fn change(subscription: &Subscription, form: Form) -> laravel::Result<Subs
     Ok(subscription)
 }
 
+/// Ends a subscription at once. Nothing more is charged for it and nothing is paid back.
+pub async fn end_subscription(id: &str) -> laravel::Result<Subscription> {
+    let response = api()?.delete(format!("/subscriptions/{id}")).await?;
+
+    // Stripe refuses to end a subscription twice, but still knows one that has ended.
+    if response.status() == 404 {
+        return subscription(id).await;
+    }
+
+    Ok(response.ensure_successful()?.json()?)
+}
+
 /// Lets a subscription end when the paid month is over, or lets it go on after all.
 pub async fn stop_at_period_end(subscription: &str, stop: bool) -> laravel::Result<Subscription> {
     let subscription = api()?

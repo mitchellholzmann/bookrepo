@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::events::MembershipFellBehind;
-use crate::models::{AccessGrant, Tier, User};
+use crate::models::{AccessGrant, Payment, Tier, User};
 use crate::support::stripe::Subscription;
 
 /// A reader pays a writer every month and has one of the writer's tiers for it.
@@ -62,6 +62,16 @@ impl Membership {
 
     pub fn runs(&self) -> bool {
         Self::RUNNING.contains(&self.status.as_str())
+    }
+
+    /// The payment for the month the membership is in, or was in last.
+    pub async fn newest_payment(&self) -> laravel::Result<Option<Payment>> {
+        Payment::query()
+            .filter(Payment::membership_id.eq(self.id))
+            .order_by(Payment::paid_at.desc())
+            .order_by(Payment::id.desc())
+            .first()
+            .await
     }
 
     pub fn state(&self) -> MembershipState {
