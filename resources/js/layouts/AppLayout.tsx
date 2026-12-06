@@ -11,7 +11,10 @@ const guestLinks = [
     { href: '/sign-up', label: 'Sign up' },
 ];
 
-const writerLinks = [{ href: '/writer-profile/edit', label: 'Writer profile' }];
+const writerLinks = [
+    { href: '/writing/stories', label: 'Stories' },
+    { href: '/writer-profile/edit', label: 'Writer profile' },
+];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth, status } = usePage().props;
@@ -31,7 +34,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     key={link.href}
                                     href={link.href}
                                     className={
-                                        url === link.href
+                                        url === link.href || url.startsWith(`${link.href}/`)
                                             ? 'font-medium text-zinc-900'
                                             : 'text-zinc-500 hover:text-zinc-900'
                                     }

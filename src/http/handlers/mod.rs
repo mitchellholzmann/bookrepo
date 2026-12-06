@@ -7,3 +7,4 @@ pub mod registrations;
 pub mod sessions;
 pub mod writer_profile;
 pub mod writers;
+pub mod writing;

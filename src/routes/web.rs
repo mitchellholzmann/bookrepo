@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 use spatie_permission::{MiddlewareKind, PermissionMiddleware, PermissionRegistrar};
 
+use crate::http::handlers::writing::stories;
 use crate::http::handlers::{
     about, email_verification, home, new_passwords, password_reset_links, registrations, sessions, writer_profile,
     writers,
@@ -52,6 +53,10 @@ pub fn routes(route: &mut Router) {
             resource!(writer_profile).single();
             route.post("/writer-profile/avatar", writer_profile::avatar::store);
             route.delete("/writer-profile/avatar", writer_profile::avatar::destroy);
+
+            route.prefix("/writing").group(|route| {
+                resource!(stories);
+            });
         });
     });
 
