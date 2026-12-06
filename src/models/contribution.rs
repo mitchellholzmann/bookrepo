@@ -164,6 +164,15 @@ impl Contribution {
     }
 }
 
+/// The readers to thank for a goal.
+#[derive(Default, Serialize)]
+pub struct Credits {
+    /// What the readers who want to be named are called, in the order they gave.
+    pub names: Vec<String>,
+    /// How many readers gave without a name.
+    pub unnamed: usize,
+}
+
 /// A goal that readers brought together and whose chapter is not out yet.
 #[derive(db::FromRow, Serialize)]
 pub struct AwaitedGoal {
@@ -172,6 +181,43 @@ pub struct AwaitedGoal {
 }
 
 impl Goal {
+    /// The readers who gave to this goal. Someone who gave more than once is there once.
+    pub async fn credits(&self) -> laravel::Result<Credits> {
+        let contributions = Contribution::query()
+            .has_where(Contribution::shares, Share::goal_id.eq(self.id))
+            .order_by(Contribution::id)
+            .get()
+            .await?;
+        // A reader is known by their account, and anyone else by where their receipt went.
+        let mut givers: Vec<(Option<u64>, String, Option<String>)> = Vec::new();
+
+        for contribution in contributions {
+            let email = contribution.email.to_lowercase();
+            let known = givers
+                .iter_mut()
+                .find(|(user_id, address, _)| match contribution.user_id {
+                    Some(id) => *user_id == Some(id),
+                    None => user_id.is_none() && *address == email,
+                });
+
+            match known {
+                Some((_, _, name)) => *name = name.take().or(contribution.name),
+                None => givers.push((contribution.user_id, email, contribution.name)),
+            }
+        }
+
+        let mut credits = Credits::default();
+
+        for (_, _, name) in givers {
+            match name {
+                Some(name) => credits.names.push(name),
+                None => credits.unnamed += 1,
+            }
+        }
+
+        Ok(credits)
+    }
+
     /// Whether readers gave to this goal. Its amount and its place in the queue then stay as they are.
     pub async fn has_money(&self) -> laravel::Result<bool> {
         Ok(self.funded_at.is_some() || self.shares().exists().await?)

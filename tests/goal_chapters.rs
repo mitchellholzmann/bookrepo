@@ -1,4 +1,4 @@
-use app::models::{Chapter, Goal, Role, Story, User, Writer};
+use app::models::{Chapter, Contribution, Goal, Role, Share, Story, User, Writer};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use spatie_permission::HasRoles;
@@ -41,6 +41,25 @@ async fn link(goal: &Goal, chapter: &Chapter) -> laravel::Result<()> {
     update!(Goal::query().filter(Goal::id.eq(goal.id)) { chapter_id: Some(chapter.id) }).await?;
 
     Ok(())
+}
+
+/// Money that counts for a goal, from someone with this name and this address for the receipt.
+async fn given(goal: &Goal, name: Option<&str>, email: &str) -> laravel::Result<Contribution> {
+    let contribution = create!(Contribution::factory() {
+        story_id: goal.story_id,
+        name: name.map(String::from),
+        email: email,
+    })
+    .await?;
+
+    create!(Share {
+        contribution_id: contribution.id,
+        goal_id: goal.id,
+        amount: 500_u32,
+    })
+    .await?;
+
+    Ok(contribution)
 }
 
 fn chapter_of(story: &Story, goal: &Goal) -> String {
@@ -203,6 +222,55 @@ async fn a_reached_goal_shows_as_in_progress_until_its_chapter_is_out(app: Appli
         .equals("awaited_goals.0.title", "An extra chapter")
         .equals("awaited_goals.1.title", "A side story")
         .equals("awaited_goals.2.title", "An epilogue");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_chapter_that_came_from_a_goal_thanks_the_readers_who_gave(app: Application) -> laravel::Result<()> {
+    let (_, story) = story().await?;
+    let slug = story.slug.clone().unwrap_or_default();
+    let goal = reached(&story, 1, "An extra chapter").await?;
+    let extra = chapter(&story, 2, "The storm", Some(-1)).await?;
+    link(&goal, &extra).await?;
+
+    let reader = User::factory().create().await?;
+    let named = given(&goal, Some("Grace Hopper"), "grace@example.com").await?;
+    update!(Contribution::query().filter(Contribution::id.eq(named.id)) { user_id: Some(reader.id) }).await?;
+    given(&goal, None, "quiet@example.com").await?;
+    given(&goal, Some("Alan Turing"), "alan@example.com").await?;
+    // The same people gave once more.
+    let again = given(&goal, Some("Grace Hopper"), "grace@example.com").await?;
+    update!(Contribution::query().filter(Contribution::id.eq(again.id)) { user_id: Some(reader.id) }).await?;
+    given(&goal, None, "Alan@example.com").await?;
+    given(&goal, None, "quiet@example.com").await?;
+    // Someone who gave to another goal is not thanked here.
+    given(
+        &reached(&story, 2, "A side story").await?,
+        Some("Mary Shelley"),
+        "mary@example.com",
+    )
+    .await?;
+
+    app.get(format!("/stories/{slug}/chapters/{}", extra.id))
+        .await
+        .assert_inertia()
+        .equals("credits.names", json!(["Grace Hopper", "Alan Turing"]))
+        .equals("credits.unnamed", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_chapter_that_came_from_no_goal_thanks_nobody(app: Application) -> laravel::Result<()> {
+    let (_, story) = story().await?;
+    let slug = story.slug.clone().unwrap_or_default();
+    let first = story.chapters().first_or_fail().await?;
+
+    app.get(format!("/stories/{slug}/chapters/{}", first.id))
+        .await
+        .assert_inertia()
+        .equals("credits", json!(null));
 
     Ok(())
 }

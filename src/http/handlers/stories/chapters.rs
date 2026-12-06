@@ -31,6 +31,12 @@ pub async fn show(
     head::merge(Head::new().title(format!("{} · {}", chapter.title, story.title)));
 
     let Some(lock) = lock else {
+        // A chapter that came from a goal thanks the readers who brought it together.
+        let credits = match chapter.goal().first().await? {
+            Some(goal) => Some(goal.credits().await?),
+            None => None,
+        };
+
         return Ok(inertia::render(
             "stories/chapters/Show",
             props! {
@@ -40,6 +46,7 @@ pub async fn show(
                     "title": chapter.title,
                     "body": chapter.body,
                 }),
+                credits,
                 previous,
                 next,
             },
