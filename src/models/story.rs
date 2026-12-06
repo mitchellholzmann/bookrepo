@@ -258,6 +258,16 @@ impl Story {
         Self::cover_url_of(&self.media_owner()?).await
     }
 
+    /// The upright cover of a story, or of a book of one, as a JPEG image.
+    pub(super) async fn cover_image_of(owner: &ModelRef) -> laravel::Result<Option<Vec<u8>>> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+
+        match library.get_first_media(owner, Self::COVERS).await? {
+            Some(cover) => Ok(Some(library.download(&cover, Self::PORTRAIT_COVER).await?.bytes)),
+            None => Ok(None),
+        }
+    }
+
     /// The address of the upright cover of a story, or of a book of one.
     pub(super) async fn cover_url_of(owner: &ModelRef) -> laravel::Result<Option<String>> {
         let library = laravel::resolve::<MediaLibrary>().await?;

@@ -11,6 +11,7 @@ use crate::models::{Book, Chapter, Story, StoryPolicy, User};
 use crate::support::{epub, money};
 
 pub mod cover;
+pub mod file;
 
 #[laravel::input]
 #[validate(authorize(StoryPolicy::update, route("story")))]
@@ -174,6 +175,7 @@ pub async fn edit(
                 "on_sale": book.on_sale,
                 "language": book.language,
                 "cover_url": book.cover_url().await?,
+                "chapters_out": book.chapters().await?.filter(Chapter::is_out()).count().await?,
             }),
             chapters => chapters_of(&story).await?,
             currency => payments.currency(),

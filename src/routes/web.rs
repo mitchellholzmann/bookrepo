@@ -166,6 +166,7 @@ pub fn routes(route: &mut Router) {
                 resource!(stories::cover).single();
                 resource!(stories::books).scope_bindings();
                 resource!(stories::books::cover).single().scope_bindings();
+                resource!(stories::books::file).single().scope_bindings();
                 resource!(stories::release).single();
             });
         });

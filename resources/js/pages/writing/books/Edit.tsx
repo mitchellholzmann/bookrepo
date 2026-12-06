@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 
 import BookFields, { type BookChapter } from '../../../components/BookFields';
+import BookFileForm from '../../../components/BookFileForm';
 import CoverForm from '../../../components/CoverForm';
 import DeleteSection from '../../../components/DeleteSection';
 import SubmitButton from '../../../components/SubmitButton';
@@ -17,6 +18,8 @@ interface Props {
         on_sale: boolean;
         language: string;
         cover_url: string | null;
+        /** How many chapters in the book are out. */
+        chapters_out: number;
     };
     chapters: BookChapter[];
     currency: string;
@@ -42,6 +45,7 @@ export default function Edit({ story, book, chapters, currency }: Props) {
                 )}
             </Form>
             <CoverForm action={`${books}/${book.id}/cover`} url={book.cover_url} />
+            <BookFileForm action={`${books}/${book.id}/file`} chaptersOut={book.chapters_out} />
             <DeleteSection
                 action={`${books}/${book.id}`}
                 heading="Delete this book"

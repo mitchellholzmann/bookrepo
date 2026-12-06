@@ -1,9 +1,13 @@
 use laravel::db::Builder;
+use laravel::http::Download;
 use laravel::model::{BelongsTo, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, MediaLibrary, ModelRef};
 
+use crate::http::handlers::stories;
 use crate::models::{Chapter, Story};
+use crate::support::epub::{Epub, Section};
 
 /// An edition of a story, or of a part of it, that a writer sells as a file to keep.
 #[model(hooks)]
@@ -60,6 +64,45 @@ impl Book {
 
     pub async fn cover_url(&self) -> laravel::Result<Option<String>> {
         Story::cover_url_of(&self.media_owner()?).await
+    }
+
+    /// The book as a download: a file made from the chapters as they are now.
+    pub async fn download(&self) -> laravel::Result<Response> {
+        let name = match self.title.slug() {
+            slug if slug.is_empty() => "book.epub".to_string(),
+            slug => format!("{slug}.epub"),
+        };
+
+        Ok(Download::new(name, self.epub().await?).into_response())
+    }
+
+    /// The chapters in the book that are out, as an EPUB file.
+    pub async fn epub(&self) -> laravel::Result<Vec<u8>> {
+        let story = self.story().first_or_fail().await?;
+        let writer = story.writer().first_or_fail().await?;
+        let chapters = self.chapters().await?.filter(Chapter::is_out()).get().await?;
+        let cover = match Story::cover_image_of(&self.media_owner()?).await? {
+            Some(cover) => Some(cover),
+            None => Story::cover_image_of(&story.media_owner()?).await?,
+        };
+        let changed = chapters.iter().map(|chapter| chapter.updated_at).max();
+
+        Epub {
+            identifier: &format!("{}/books/{}", route!(stories::show, &story)?, self.id),
+            title: &self.title,
+            author: &writer.pen_name,
+            language: &self.language,
+            modified: changed.map_or(self.updated_at, |changed| changed.max(self.updated_at)),
+            cover: cover.as_deref(),
+            chapters: chapters
+                .iter()
+                .map(|chapter| Section {
+                    title: &chapter.title,
+                    body: &chapter.body,
+                })
+                .collect(),
+        }
+        .write()
     }
 }
 
