@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Cover from '../../../components/Cover';
 import Field from '../../../components/Field';
 import SelectField from '../../../components/SelectField';
 import SubmitButton from '../../../components/SubmitButton';
@@ -14,6 +15,7 @@ interface Props {
         title: string;
         synopsis: string | null;
         status: StoryStatus;
+        cover_url: string | null;
     };
 }
 
@@ -61,6 +63,43 @@ export default function Edit({ story }: Props) {
                     </>
                 )}
             </Form>
+            <section aria-labelledby="cover-heading" className="flex max-w-xl items-start gap-6">
+                <Cover url={story.cover_url} />
+                <Form
+                    action={`/writing/stories/${story.id}/cover`}
+                    method="post"
+                    resetOnSuccess
+                    className="flex flex-col gap-3"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <label id="cover-heading" htmlFor="cover" className="text-sm font-medium">
+                                Cover
+                            </label>
+                            <input
+                                id="cover"
+                                name="cover"
+                                type="file"
+                                accept="image/jpeg,image/png"
+                                required
+                                aria-invalid={errors.cover ? true : undefined}
+                                aria-describedby={errors.cover ? 'cover-hint cover-error' : 'cover-hint'}
+                                className="text-sm file:mr-3 file:rounded-md file:border file:border-zinc-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium"
+                            />
+                            <p id="cover-hint" className="text-sm text-zinc-600">
+                                A JPEG or PNG image of at most 4 MB. It is cropped to an upright shape, two wide by
+                                three high.
+                            </p>
+                            {errors.cover && (
+                                <p id="cover-error" className="text-sm text-red-700">
+                                    {errors.cover}
+                                </p>
+                            )}
+                            <SubmitButton processing={processing}>Upload</SubmitButton>
+                        </>
+                    )}
+                </Form>
+            </section>
             <section aria-labelledby="delete-heading" className="flex max-w-xl flex-col gap-3">
                 <h2 id="delete-heading" className="text-lg font-semibold tracking-tight">
                     Delete this story

@@ -56,6 +56,7 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/writing").group(|route| {
                 resource!(stories);
+                resource!(stories::cover).single();
             });
         });
     });

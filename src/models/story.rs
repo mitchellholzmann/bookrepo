@@ -1,9 +1,10 @@
 use laravel::auth::policy;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
-use spatie_sluggable::{SlugOptions, slug_hooks};
+use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
+use spatie_sluggable::SlugOptions;
 
 use crate::models::{User, Writer};
 
@@ -24,6 +25,9 @@ pub struct Story {
 }
 
 impl Story {
+    pub const COVERS: &str = "cover";
+    const PORTRAIT_COVER: &str = "portrait";
+
     // The slug is part of the address of the story's page, so it stays the
     // same when the title changes.
     fn slug_options() -> SlugOptions<Self> {
@@ -31,9 +35,48 @@ impl Story {
             .generate_slugs_from(Self::title)
             .do_not_generate_slugs_on_update()
     }
+
+    pub fn covers() -> Collection {
+        Collection::new(Self::COVERS)
+            .single_file()
+            .accepts_mime_types(["image/jpeg", "image/png"])
+            .conversion(
+                Conversion::new(Self::PORTRAIT_COVER)
+                    .fit(Fit::Crop, 600, 900)
+                    .non_queued()
+                    .non_optimized(),
+            )
+    }
+
+    pub fn media_owner(&self) -> laravel::Result<ModelRef> {
+        Ok(ModelRef::from_model(self)?)
+    }
+
+    pub async fn cover_url(&self) -> laravel::Result<Option<String>> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let url = library
+            .get_first_media_url(&self.media_owner()?, Self::COVERS, Self::PORTRAIT_COVER)
+            .await?;
+
+        Ok(Some(url).filter(|url| !url.is_empty()))
+    }
 }
 
-slug_hooks!(Story, Story::slug_options());
+impl Hooks for Story {
+    async fn creating(story: &mut Draft<Self>) -> laravel::Result<()> {
+        Self::slug_options().on_create(story).await
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        Self::slug_options().on_update(self, changes).await
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+
+        Ok(library.delete_owner(&self.media_owner()?, false).await?)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]

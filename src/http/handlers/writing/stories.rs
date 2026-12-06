@@ -6,6 +6,8 @@ use serde_json::json;
 
 use crate::models::{Story, StoryPolicy, StoryStatus, User};
 
+pub mod cover;
+
 #[laravel::input(fills = Story)]
 #[validate(authenticated)]
 pub struct NewStory {
@@ -72,6 +74,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, story: Story) -> lar
                 "title": story.title,
                 "synopsis": story.synopsis,
                 "status": story.status,
+                "cover_url": story.cover_url().await?,
             }),
         },
     ))
