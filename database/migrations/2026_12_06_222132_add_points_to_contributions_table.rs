@@ -13,7 +13,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("point_entries", |table| {
             // The goal that points went into, or came back from when it was cancelled.
-            table.foreign_id("goal_id").nullable().constrained().restrict_on_delete();
+            // A cancelled goal can be deleted later, and the entry then stays without it.
+            table.foreign_id("goal_id").nullable().constrained().null_on_delete();
         })
         .await
 }

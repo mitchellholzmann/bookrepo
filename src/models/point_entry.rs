@@ -39,6 +39,7 @@ pub struct PointEntry {
     /// The paid month the points came with, or the refunded one they were taken back for.
     pub payment_id: Option<u64>,
     /// The goal that points went into, or came back from when it was cancelled.
+    /// Empty again when that goal was deleted afterwards.
     pub goal_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

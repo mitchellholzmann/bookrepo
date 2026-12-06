@@ -520,3 +520,35 @@ async fn a_reader_sees_where_their_points_went(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test(app = taking_payments)]
+async fn a_cancelled_goal_can_be_deleted_after_its_points_went_back(app: Application) -> laravel::Result<()> {
+    let (user, story) = story().await?;
+    let extra = goal(&story, 1, "An extra chapter", 5000).await?;
+    let reader = reader_with(7, &story, 60).await?;
+    put_in(&app, &reader, &story, 3).await;
+
+    app.post(format!("/writing/stories/{}/goals/{}/cancellation", story.id, extra.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}/goals", story.id));
+    app.delete(format!("/writing/stories/{}/goals/{}", story.id, extra.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/writing/stories/{}/goals", story.id))
+        .assert_session_has("status", "The goal is deleted.");
+
+    app.assert_database_empty("goals").await;
+    assert_eq!(balance(&reader, &story).await?, 7);
+
+    // The reader keeps the lines about the points, without the goal they were for.
+    app.get("/points")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("writers.0.lines", 3)
+        .equals("writers.0.lines.0.kind", "returned")
+        .equals("writers.0.lines.0.goal", json!(null));
+
+    Ok(())
+}

@@ -12,7 +12,7 @@ interface Line {
     at: string;
     /** When points that came in run out, as long as some of them are left. */
     use_before: string | null;
-    /** The goal the points went into or came back from, and the story it is of. */
+    /** The goal the points went into or came back from, and the story it is of. Empty once that goal is deleted. */
     goal: string | null;
     story: string | null;
 }
@@ -34,9 +34,13 @@ function reason(line: Line) {
         case 'taken_back':
             return 'Taken back, because the payment for that month was refunded';
         case 'spent':
-            return `Put into the chapter goal ${line.goal} of ${line.story}`;
+            return line.goal === null
+                ? 'Put into a chapter goal'
+                : `Put into the chapter goal ${line.goal} of ${line.story}`;
         case 'returned':
-            return `Back from the chapter goal ${line.goal} of ${line.story}, which was cancelled`;
+            return line.goal === null
+                ? 'Back from a chapter goal that was cancelled'
+                : `Back from the chapter goal ${line.goal} of ${line.story}, which was cancelled`;
         case 'expired':
             return 'Not used in time';
     }
