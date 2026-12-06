@@ -1,0 +1,184 @@
+use app::models::{Role, Tier, User, Writer};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use spatie_permission::HasRoles;
+
+async fn writer() -> laravel::Result<(User, Writer)> {
+    let user = User::factory().create().await?;
+    user.assign_role(Role::Writer).await?;
+
+    let writer = create!(Writer::factory() { user: &user }).await?;
+
+    Ok((user, writer))
+}
+
+#[laravel::test]
+async fn a_writer_sees_their_tiers_from_the_lowest_to_the_highest(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    create!(Tier::factory() { writer: &writer, name: "Patron", level: 2 }).await?;
+    create!(Tier::factory() {
+        writer: &writer,
+        name: "Reader",
+        description: "Read one chapter ahead.",
+        level: 1,
+    })
+    .await?;
+    Tier::factory().create().await?;
+
+    app.get("/writing/tiers")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/tiers/Index")
+        .has_count("tiers", 2)
+        .equals("tiers.0.name", "Reader")
+        .equals("tiers.0.description", "Read one chapter ahead.")
+        .equals("tiers.1.name", "Patron")
+        .equals("tiers.1.description", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_tier_becomes_the_highest_tier(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    create!(Tier::factory() { writer: &writer, level: 4 }).await?;
+    create!(Tier::factory() { level: 9 }).await?;
+
+    app.get("/writing/tiers/create")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/tiers/Create");
+
+    app.post("/writing/tiers")
+        .acting_as(&user)
+        .form([("name", "Patron"), ("description", "Read every chapter a week early.")])
+        .await
+        .assert_redirect_to("/writing/tiers")
+        .assert_session_has("status", "Your tier is added.");
+
+    app.assert_database_has(
+        "tiers",
+        json!({
+            "writer_id": writer.id,
+            "name": "Patron",
+            "description": "Read every chapter a week early.",
+            "level": 5,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tier_needs_a_name(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+
+    app.post("/writing/tiers")
+        .acting_as(&user)
+        .from("/writing/tiers/create")
+        .form([("name", "")])
+        .await
+        .assert_invalid(&["name"]);
+
+    app.assert_database_empty("tiers").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_change_their_tier(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let mut tier = create!(Tier::factory() { writer: &writer, name: "Patron", level: 3 }).await?;
+
+    app.get(format!("/writing/tiers/{}/edit", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("writing/tiers/Edit")
+        .equals("tier.id", tier.id)
+        .equals("tier.name", "Patron");
+
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Keeper of the light"), ("description", "")])
+        .await
+        .assert_redirect_to("/writing/tiers")
+        .assert_session_has("status", "Your tier is saved.");
+
+    tier.refresh().await?;
+
+    assert_eq!(tier.name, "Keeper of the light");
+    assert_eq!(tier.description, None);
+    assert_eq!(tier.level, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_cannot_change_the_tier_of_another_writer(app: Application) -> laravel::Result<()> {
+    let (user, _) = writer().await?;
+    let mut tier = create!(Tier::factory() { name: "Not yours" }).await?;
+
+    app.get(format!("/writing/tiers/{}/edit", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.put(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .form([("name", "Stolen")])
+        .await
+        .assert_forbidden();
+    app.delete(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    tier.refresh().await?;
+
+    assert_eq!(tier.name, "Not yours");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_writer_can_delete_their_tier(app: Application) -> laravel::Result<()> {
+    let (user, writer) = writer().await?;
+    let tier = create!(Tier::factory() { writer: &writer }).await?;
+
+    app.delete(format!("/writing/tiers/{}", tier.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/writing/tiers")
+        .assert_session_has("status", "Your tier is deleted.");
+
+    app.assert_model_missing(&tier).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn readers_cannot_open_the_tiers_of_a_writer(app: Application) -> laravel::Result<()> {
+    let reader = User::factory().create().await?;
+
+    app.get("/writing/tiers").acting_as(&reader).await.assert_forbidden();
+    app.post("/writing/tiers")
+        .acting_as(&reader)
+        .form([("name", "Patron")])
+        .await
+        .assert_forbidden();
+
+    app.assert_database_empty("tiers").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_are_sent_to_the_login_page(app: Application) {
+    app.get("/writing/tiers").await.assert_redirect_to("/login");
+}

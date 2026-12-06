@@ -1,0 +1,57 @@
+import { Form, Link } from '@inertiajs/react';
+
+import DeleteSection from '../../../components/DeleteSection';
+import Field from '../../../components/Field';
+import SubmitButton from '../../../components/SubmitButton';
+import TextAreaField from '../../../components/TextAreaField';
+import AppLayout from '../../../layouts/AppLayout';
+
+interface Props {
+    tier: {
+        id: number;
+        name: string;
+        description: string | null;
+    };
+}
+
+export default function Edit({ tier }: Props) {
+    return (
+        <AppLayout>
+            <p className="text-sm">
+                <Link href="/writing/tiers" className="text-zinc-600 underline underline-offset-4 hover:text-zinc-900">
+                    All tiers
+                </Link>
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight">{tier.name}</h1>
+            <Form action={`/writing/tiers/${tier.id}`} method="put" className="flex max-w-xl flex-col gap-4">
+                {({ errors, processing }) => (
+                    <>
+                        <Field
+                            label="Name"
+                            name="name"
+                            defaultValue={tier.name}
+                            maxLength={100}
+                            required
+                            error={errors.name}
+                        />
+                        <TextAreaField
+                            label="What supporters get"
+                            name="description"
+                            defaultValue={tier.description ?? ''}
+                            rows={3}
+                            maxLength={500}
+                            error={errors.description}
+                        />
+                        <SubmitButton processing={processing}>Save</SubmitButton>
+                    </>
+                )}
+            </Form>
+            <DeleteSection
+                action={`/writing/tiers/${tier.id}`}
+                heading="Delete this tier"
+                warning="A deleted tier cannot be brought back."
+                label="Delete tier"
+            />
+        </AppLayout>
+    );
+}

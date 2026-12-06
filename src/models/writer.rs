@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 use spatie_medialibrary::{Collection, Conversion, Fit, MediaLibrary, ModelRef};
 use spatie_sluggable::SlugOptions;
 
-use crate::models::{Post, Story, User};
+use crate::models::{Post, Story, Tier, User};
 
 #[model(hooks)]
 pub struct Writer {
@@ -21,6 +21,8 @@ pub struct Writer {
     pub stories: HasMany<Story>,
     #[has_many]
     pub posts: HasMany<Post>,
+    #[has_many]
+    pub tiers: HasMany<Tier>,
 }
 
 impl Writer {
@@ -33,6 +35,13 @@ impl Writer {
         SlugOptions::create(Self::slug)
             .generate_slugs_from(Self::pen_name)
             .do_not_generate_slugs_on_update()
+    }
+
+    /// A new tier is placed above the ones that are there.
+    pub async fn next_tier_level(&self) -> laravel::Result<i32> {
+        let highest = self.tiers().max(Tier::level).await?;
+
+        Ok(highest.unwrap_or(0) + 1)
     }
 
     pub fn avatars() -> Collection {

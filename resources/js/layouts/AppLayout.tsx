@@ -17,6 +17,7 @@ const readerLinks = [{ href: '/following', label: 'Following' }];
 const writerLinks = [
     { href: '/writing/stories', label: 'Your stories' },
     { href: '/writing/posts', label: 'Your posts' },
+    { href: '/writing/tiers', label: 'Your tiers' },
     { href: '/writer-profile/edit', label: 'Writer profile' },
 ];
 
