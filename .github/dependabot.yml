@@ -1,0 +1,63 @@
+version: 2
+
+updates:
+    - package-ecosystem: cargo
+      directory: /
+      schedule:
+          interval: weekly
+      # A new release is left alone for a week, so a bad one is usually pulled before it gets here.
+      cooldown:
+          default-days: 7
+      groups:
+          # The framework and the packages built on it depend on each other, so they move together.
+          framework:
+              patterns:
+                  - 'laravel-rust'
+                  - 'spatie-laravel-*'
+          minor-and-patch:
+              update-types:
+                  - minor
+                  - patch
+
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+      cooldown:
+          default-days: 7
+      groups:
+          # Packages that only work with the same version of each other.
+          react:
+              patterns:
+                  - 'react'
+                  - 'react-dom'
+                  - '@types/react'
+                  - '@types/react-dom'
+          inertia:
+              patterns:
+                  - '@inertiajs/*'
+          tiptap:
+              patterns:
+                  - '@tiptap/*'
+          dnd-kit:
+              patterns:
+                  - '@dnd-kit/*'
+          tailwind:
+              patterns:
+                  - 'tailwindcss'
+                  - '@tailwindcss/*'
+          minor-and-patch:
+              update-types:
+                  - minor
+                  - patch
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+      cooldown:
+          default-days: 7
+      groups:
+          actions:
+              patterns:
+                  - '*'
