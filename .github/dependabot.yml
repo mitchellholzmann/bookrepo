@@ -34,6 +34,12 @@ updates:
           - dependency-name: '@types/node'
             update-types:
                 - 'version-update:semver-major'
+          # These releases need a version of minimatch that npm audit warns about. A later one is looked at when it comes.
+          - dependency-name: 'nodemon'
+            versions:
+                - '3.1.12'
+                - '3.1.13'
+                - '3.1.14'
       groups:
           # Packages that only work with the same version of each other.
           react:
