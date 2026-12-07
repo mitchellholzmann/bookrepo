@@ -202,7 +202,7 @@ Your site answers at `/up` once it has started, which is useful for monitoring.
 
 ## Uploaded files
 
-Avatars and other uploads are kept in `storage/app/public` and served from `/storage`. Include that directory in your backups, next to the database.
+Avatars, covers and other uploads are kept in `storage/app/public` and served from `/storage`. A file that a writer uploads for a book is kept in `storage/app/private`. The site does not serve that directory: a reader who bought the book gets the file through the site. Include both directories in your backups, next to the database.
 
 ## Upgrading
 
@@ -216,4 +216,4 @@ npm run build
 
 Then restart the website, the worker and the scheduler. Migrations only move forward, so a new version starts on the database of an older one.
 
-Make a backup of your database and of `storage/app/public` before upgrading.
+Make a backup of your database and of `storage/app/public` and `storage/app/private` before upgrading.

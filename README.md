@@ -9,7 +9,7 @@ You run it yourself. One installation serves one writer or one group of writers,
 
 ## Where it stands
 
-It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe, give a writer money once, or buy a closed chapter or a whole story.
+It is early days. There are accounts, a public writer profile, a writing side for stories and blog posts, and pages to read a story and the blog. A writer can give readers early access by hand, and readers can become a paying member of a tier through Stripe, give a writer money once, buy a closed chapter or a whole story, or buy a story as an EPUB book.
 
 What works today:
 
@@ -48,13 +48,15 @@ What works today:
 - Cancelling a chapter goal: what readers gave for it goes back to them, with an email that says why, and the next goal in the queue takes over
 - Points: a writer can let a tier come with points for every month a member pays for. A reader sees on a page how many points they have with a writer and when these run out, which is three months after they came
 - Points in chapter goals: a reader puts points into the goal of a story that collects, where one point fills 1.00. The writer sees which part of a goal came as points, since that part brings in no money. When a goal is cancelled the points go back to the reader, with an email and three months to use them again
+- Books: a writer sells a story, or a run of its chapters, as an EPUB file for a price of their own. The book has its own title and cover, and its file is made from the chapters that are out, unless the writer uploads a file they made themselves
+- Buying a book: a reader pays once through Stripe and downloads the book from a page with their books as often as they like, always as it is now. The chapters in the book are theirs to read on the site as well
+- A page for each book that is on sale, and a list of books on the pages of the story and the writer
 - A `setup` command that creates the first admin and the first writer
 - Sending email over SMTP or through Resend
 
 What I want to add, roughly in this order:
 
 - Reading preferences and feeds
-- Finished stories as EPUB books
 - Importing from Word
 - Linking a membership on Patreon or a similar platform to an account here
 - Discord roles for supporters
