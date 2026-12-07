@@ -14,10 +14,14 @@ updates:
               patterns:
                   - 'laravel-rust'
                   - 'spatie-laravel-*'
+          # Everything else. What has a group of its own is left out by name, or Dependabot puts it here.
           minor-and-patch:
               update-types:
                   - minor
                   - patch
+              exclude-patterns:
+                  - 'laravel-rust'
+                  - 'spatie-laravel-*'
 
     - package-ecosystem: npm
       directory: /
@@ -46,10 +50,21 @@ updates:
               patterns:
                   - 'tailwindcss'
                   - '@tailwindcss/*'
+          # Everything else. What has a group of its own is left out by name, or Dependabot puts it here.
           minor-and-patch:
               update-types:
                   - minor
                   - patch
+              exclude-patterns:
+                  - 'react'
+                  - 'react-dom'
+                  - '@types/react'
+                  - '@types/react-dom'
+                  - '@inertiajs/*'
+                  - '@tiptap/*'
+                  - '@dnd-kit/*'
+                  - 'tailwindcss'
+                  - '@tailwindcss/*'
 
     - package-ecosystem: github-actions
       directory: /
