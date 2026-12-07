@@ -29,6 +29,11 @@ updates:
           interval: weekly
       cooldown:
           default-days: 7
+      ignore:
+          # The types follow the oldest version of Node the site runs on, which package.json names.
+          - dependency-name: '@types/node'
+            update-types:
+                - 'version-update:semver-major'
       groups:
           # Packages that only work with the same version of each other.
           react:
