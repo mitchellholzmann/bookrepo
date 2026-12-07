@@ -5,7 +5,7 @@ use laravel::mail;
 use laravel::time::Timestamp;
 
 use crate::mail::NewChapters;
-use crate::models::{Audience, ChapterLine, Purchase, Story, User};
+use crate::models::{Audience, Purchase, Story, User};
 
 #[derive(db::FromRow)]
 struct Follower {
@@ -57,10 +57,12 @@ async fn announce(story: &Story) -> laravel::Result<()> {
     // Someone who bought the whole story reads a chapter as soon as it is out,
     // unless the chapter is kept for a tier.
     let to_buyers = opened(Audience::Readers { wait: 0, level: 0 });
+    // Someone who has a book reads a chapter in it as soon as it is out, also one that is kept for a tier.
+    let in_a_book = opened(Audience::Everything);
 
     let Some(latest) = to_tiers
         .values()
-        .chain([&to_everyone, &to_buyers])
+        .chain([&to_everyone, &to_buyers, &in_a_book])
         .flatten()
         .flatten()
         .max()
@@ -107,21 +109,28 @@ async fn announce(story: &Story) -> laravel::Result<()> {
                     .and_then(|tier| to_tiers.get(tier))
                     .unwrap_or(&to_everyone);
                 let bought = bought.get(&user.id);
-                let new: Vec<ChapterLine> = chapters
-                    .iter()
-                    .zip(openings.iter().zip(&to_buyers))
-                    // A chapter the reader bought by itself was theirs before it opened to them.
-                    .filter(|(chapter, _)| !bought.is_some_and(|bought| bought.chapters.contains(&chapter.id)))
-                    .filter(|(_, (opening, to_buyers))| {
-                        let opening = match bought {
-                            Some(bought) if bought.story => sooner(**opening, **to_buyers),
-                            _ => **opening,
-                        };
+                let mut new = Vec::new();
 
-                        opening.is_some_and(|opening| opening > follower.notified_at)
-                    })
-                    .map(|(chapter, _)| chapter.clone())
-                    .collect();
+                for (index, chapter) in chapters.iter().enumerate() {
+                    let mut opening = openings[index];
+
+                    if let Some(bought) = bought {
+                        // A chapter the reader bought by itself was theirs before it opened to them.
+                        if bought.chapters.contains(&chapter.id) {
+                            continue;
+                        }
+                        if bought.story {
+                            opening = sooner(opening, to_buyers[index]);
+                        }
+                        if bought.has_in_a_book(chapter.id) {
+                            opening = sooner(opening, in_a_book[index]);
+                        }
+                    }
+
+                    if opening.is_some_and(|opening| opening > follower.notified_at) {
+                        new.push(chapter.clone());
+                    }
+                }
 
                 if !new.is_empty() {
                     mail::to(&user)
