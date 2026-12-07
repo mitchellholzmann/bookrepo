@@ -756,3 +756,39 @@ async fn a_bought_book_stands_among_the_payments_of_its_reader_and_its_writer(ap
 
     Ok(())
 }
+
+#[laravel::test(app = taking_payments)]
+async fn a_closed_chapter_points_to_the_books_it_is_in(app: Application) -> laravel::Result<()> {
+    let (_, book, chapters) = book().await?;
+    create!(Book::factory() { story_id: book.story_id, title: "Not for sale" }).await?;
+    let chapter = |index: usize| format!("/stories/the-lighthouse/chapters/{}", chapters[index].id);
+
+    // Also for the chapter that is kept for a tier and is sold in no other way.
+    for index in [1, 2] {
+        app.get(chapter(index))
+            .await
+            .assert_inertia()
+            .component("stories/chapters/Locked")
+            .has_count("offers.books", 1)
+            .equals("offers.books.0.id", book.id)
+            .equals("offers.books.0.title", "The Lighthouse, part two")
+            .equals("offers.books.0.price", 700);
+    }
+
+    app.get(chapter(0)).await.assert_inertia().has_count("offers.books", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_closed_chapter_points_to_no_book_while_the_site_takes_no_payments(app: Application) -> laravel::Result<()> {
+    let (_, _, chapters) = book().await?;
+
+    app.get(format!("/stories/the-lighthouse/chapters/{}", chapters[1].id))
+        .await
+        .assert_inertia()
+        .component("stories/chapters/Locked")
+        .has_count("offers.books", 0);
+
+    Ok(())
+}

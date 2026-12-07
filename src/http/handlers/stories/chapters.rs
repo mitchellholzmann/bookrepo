@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::config::payments::Payments;
 use crate::config::services::Stripe;
+use crate::http::handlers::stories::books;
 use crate::http::handlers::tiers;
 use crate::models::{Chapter, Story, User};
 use crate::support::rich_text;
@@ -83,6 +84,7 @@ pub async fn show(
             offers => json!({
                 "chapter": story.price_of_chapter().filter(|_| sold),
                 "story": story.price_of_story().filter(|_| sold),
+                "books": books::offers_with(&story, &chapter, &config).await?,
                 "currency": payments.currency(),
             }),
             previous,

@@ -58,6 +58,35 @@ async fn cards(books: Vec<Book>, stripe: &Stripe, payments: &Payments) -> larave
     Ok(cards)
 }
 
+/// The books a reader can buy that have this chapter, which is out, in them. Such a book opens the chapter.
+pub async fn offers_with(story: &Story, chapter: &Chapter, stripe: &Stripe) -> laravel::Result<Vec<Value>> {
+    let mut offers = Vec::new();
+
+    if !stripe.is_set() {
+        return Ok(offers);
+    }
+
+    for book in story
+        .books()
+        .filter(Book::on_sale.eq(true))
+        .order_by(Book::id)
+        .get()
+        .await?
+    {
+        if book
+            .chapters()
+            .await?
+            .filter(Chapter::id.eq(chapter.id))
+            .exists()
+            .await?
+        {
+            offers.push(json!({ "id": book.id, "title": book.title, "price": book.price }));
+        }
+    }
+
+    Ok(offers)
+}
+
 /// Whether someone gets the file of a book: a reader who bought it, the writer of its story or an admin.
 pub async fn gets_file(user: &User, story: &Story, book: &Book) -> laravel::Result<bool> {
     Ok(book.is_owned_by(user).await?

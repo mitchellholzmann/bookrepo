@@ -25,6 +25,8 @@ interface Props {
     offers: {
         chapter: number | null;
         story: number | null;
+        /** The books with this chapter in them. Such a book opens the chapter too. */
+        books: { id: number; title: string; price: number }[];
         currency: string;
     };
     previous: Neighbour | null;
@@ -76,7 +78,10 @@ export default function Locked({
                     {openTo && !('tier' in lock) && (
                         <p className="text-zinc-700">Readers with the tier {openTo} can read it now.</p>
                     )}
-                    {(tierOffer !== null || offers.chapter !== null || offers.story !== null) && (
+                    {(tierOffer !== null ||
+                        offers.chapter !== null ||
+                        offers.story !== null ||
+                        offers.books.length > 0) && (
                         <div className="my-2 flex flex-wrap items-center gap-x-6 gap-y-3">
                             {offers.chapter !== null && (
                                 <Link
@@ -95,6 +100,15 @@ export default function Locked({
                                     Buy the whole story for {formatMoney(offers.story, offers.currency)}
                                 </Link>
                             )}
+                            {offers.books.map((book) => (
+                                <Link
+                                    key={book.id}
+                                    href={`/stories/${story.slug}/books/${book.id}`}
+                                    className="text-sm font-medium text-zinc-900 underline underline-offset-4"
+                                >
+                                    Get it in the book {book.title} for {formatMoney(book.price, offers.currency)}
+                                </Link>
+                            ))}
                         </div>
                     )}
                     {!auth.user && (
