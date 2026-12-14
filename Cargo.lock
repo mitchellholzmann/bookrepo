@@ -1927,9 +1927,9 @@ dependencies = [
 
 [[package]]
 name = "html-escape"
-version = "0.2.15"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9356095b4b41197bba32173600e1582792cda618f65d12f68e2e77d273413c5"
+checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
 
 [[package]]
 name = "html5ever"
@@ -2622,7 +2622,7 @@ dependencies = [
  "laravel-rust-workflow",
  "laravel-vite-rust",
  "log",
- "minijinja",
+ "minijinja 2.24.0",
  "percent-encoding",
  "regex",
  "rustls",
@@ -2911,7 +2911,7 @@ dependencies = [
  "laravel-vite-rust",
  "matchit",
  "mime_guess",
- "minijinja",
+ "minijinja 2.24.0",
  "multer",
  "num-bigint 0.5.1",
  "percent-encoding",
@@ -3437,6 +3437,12 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
 
 [[package]]
 name = "miniz_oxide"
@@ -4483,9 +4489,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash",
  "indexmap",
@@ -4701,13 +4707,14 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-honeypot"
-version = "0.1.2"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03dcf933b3fae9ac6f4a36469c4382bba9810cd6c643ec956c671d4540459a8e"
+checksum = "ba75a4f102532b182513b4b435eb88b28b1ebb0f0601b495a777573f69fd0b05"
 dependencies = [
  "html-escape",
  "laravel-rust",
- "minijinja",
+ "minijinja 2.24.0",
+ "minijinja 3.1.0",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -4717,9 +4724,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-medialibrary"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dc76e5b6294d247c14570f1528e3af26477f926eb38dd4139964aa5e00701a8"
+checksum = "c44f85e4d402a0b3c1d63139d9b6b423d4636d119439b7cd6dcbedf718362f01"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -4754,9 +4761,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-permission"
-version = "0.1.3"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27aecaf353d26b84d5ae4a42aa52bbcdfa565b5867cebec84d5836254a496298"
+checksum = "1b66b2dbe9a4b6c330459e8709ee7c039362cec0d698f78b6abfc37032111ca1"
 dependencies = [
  "laravel-rust",
  "serde",
@@ -4778,9 +4785,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-stripe-webhooks"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40e5e80fc63340577c3103d75490e7f091cc0d83269f2b65be75be07179cb6ee"
+checksum = "45cae248ad8d782e5d6c127c510136d79061feaeae060d6ac76b05217c23bf9b"
 dependencies = [
  "async-trait",
  "hex",
