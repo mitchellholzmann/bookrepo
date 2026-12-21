@@ -12,7 +12,7 @@ name = "app"
 
 [dependencies]
 ammonia = "4.2.6"
-laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs"] }
+laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }
 lettre = { version = "0.11.25", default-features = false, features = [
     "hostname",
     "smtp-transport",
